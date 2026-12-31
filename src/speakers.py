@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import sherpa_onnx as sherpa
+from model_paths import native_path
 
 RATE = 16000
 WINDOW = 10 * RATE
@@ -27,7 +28,7 @@ class Diarizer:
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = opts.inter_op_num_threads = 1
         self.model = ort.InferenceSession(str(segment), opts, providers=["CPUExecutionProvider"])
-        config = sherpa.SpeakerEmbeddingExtractorConfig(model=str(speaker), num_threads=1)
+        config = sherpa.SpeakerEmbeddingExtractorConfig(model=native_path(speaker), num_threads=1)
         self.extractor = sherpa.SpeakerEmbeddingExtractor(config)
 
     def cuts(self, samples):

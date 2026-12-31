@@ -42,7 +42,7 @@ class FrameTest(unittest.TestCase):
     def encode(self, shots, fps=10, offset=0):
         with subprocess.Popen(
             [FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin", "-f", "rawvideo",
-             "-s", "640x360", "-pix_fmt", "rgb24", "-r", str(fps), "-i", "-",
+             "-s", "640x360", "-pix_fmt", "rgb24", "-r", str(fps), "-i", "pipe:0",
              "-threads:v", "2", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16",
              "-g", str(fps*2), "-pix_fmt", "yuv420p", "-output_ts_offset", str(offset), self.video],
             stdin=subprocess.PIPE, creationflags=FLAGS

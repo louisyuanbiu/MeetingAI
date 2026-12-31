@@ -1,0 +1,70 @@
+name: Assemble verified Windows ZIP in a draft release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: Numeric ID of the draft release
+        required: true
+      parts:
+        description: Ordered, comma-separated asset IDs of the staged runtime ZIP
+        required: true
+      runtime_sha256:
+        description: Expected runtime ZIP SHA-256
+        required: true
+      archive_sha256:
+        description: Expected SHA-256 of the complete ZIP tested on Windows
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  assemble:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RELEASE: ${{ inputs.release_id }}
+      NAME: MeetingAI-Windows-x64.zip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the staged runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARTS: ${{ inputs.parts }}
+          RUNTIME_SHA: ${{ inputs.runtime_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ $RELEASE =~ ^[0-9]+$ && $PARTS =~ ^[0-9]+(,[0-9]+)*$ && $RUNTIME_SHA =~ ^[0-9a-f]{64}$ ]]
+          api="repos/$GITHUB_REPOSITORY/releases"
+          gh api "$api/$RELEASE" > draft.json
+          jq -e '.draft == true' draft.json
+          IFS=, read -ra ids <<< "$PARTS"
+          for id in "${ids[@]}"; do
+            jq -e --argjson id "$id" '.assets[] | select(.id == $id and .state == "uploaded") | .name | startswith("portable-stage-")' draft.json
+            gh api -H 'Accept: application/octet-stream' "$api/assets/$id" >> runtime.zip
+          done
+          echo "$RUNTIME_SHA  runtime.zip" | sha256sum --check
+      - name: Add the three pinned models and compare with the locally tested ZIP
+        env:
+          ARCHIVE_SHA: ${{ inputs.archive_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ $ARCHIVE_SHA =~ ^[0-9a-f]{64}$ ]]
+          python3 tools/assemble-portable.py runtime.zip "$NAME"
+          echo "$ARCHIVE_SHA  $NAME" | sha256sum --check
+          unzip -tq "$NAME"
+      - name: Attach ZIP without publishing or replacing any asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE" | jq -e '.draft == true'
+          printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
+            curl --config - --fail-with-body -sS -X POST -H 'Content-Type: application/zip' \
+              --upload-file "$NAME" \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE/assets?name=$NAME" |
+            jq -e 'select(.state == "uploaded") | {name, size, digest}'

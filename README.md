@@ -2,6 +2,14 @@
 
 Windows 会议记录工具，支持 Zoom、Teams、腾讯会议、飞书会议和现场讨论。可单独录音，也可同步记录共享窗口。生成的 HTML 纪要包含逐字稿、关键截图和时间戳，点击时间即可回听原音或查看对应画面。
 
+## Windows 免安装版
+
+**[下载 MeetingAI Windows x64 便携版](https://github.com/louisyuanbiu/MeetingAI/releases/latest/download/MeetingAI-Windows-x64.zip)** · [发布说明和校验值](https://github.com/louisyuanbiu/MeetingAI/releases/latest)
+
+在 Windows 11 x64 上选择 **全部解压**，打开 `MeetingAI` 文件夹，双击最外层的 `MeetingAI.exe`。请把整个目录放在可写的位置。无需自行编译、安装 Python 或下载基础模型。
+
+便携版内含本机转写、发言人区分和 Qwen3 1.7B 摘要模型。行动项引用原话，便于核对分工和时间。第二遍 Whisper 听写和更大的 Qwen3 4B 模型可按[安装指南](INSTALL.md)选装。在线助手需另行安装并登录。
+
 **录制前请征得参会人同意。** 全新安装默认选择 **仅本机整理**。选择在线助手后，程序会记住该设置。按所选方式，逐字稿、原音或截图可能在录制期间就发往对应服务。开始前请核对右上角的整理方式和录屏范围，详见[数据范围](#数据范围)。
 
 ## 从源码开始

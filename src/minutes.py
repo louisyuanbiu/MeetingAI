@@ -15,6 +15,9 @@ from session_layout import file_at, transcript_link, work_dir
 ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "llama" / "llama-completion.exe"
 MODEL = ROOT / "models" / "Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+PORTABLE_MODEL = ROOT / "models" / "Qwen3-1.7B-Q4_K_M.gguf"
+if not MODEL.is_file() and PORTABLE_MODEL.is_file():
+    MODEL = PORTABLE_MODEL
 SECTIONS = {"结论": "已定事项", "行动": "后续行动", "待定": "待确认事项", "讨论": "讨论要点"}
 REVIEW = "听写待核对"
 
@@ -104,8 +107,15 @@ def prompt_for(records, merging, room=False):
     data = "\n".join(f"{n} {label(r)} {r.text}" for n, r in enumerate(records, 1))
     # Neutralize Qwen control tokens without changing code comparisons or generics.
     data = data.replace("<|", "＜|")
+    prefix = ""
+    if MODEL == PORTABLE_MODEL:
+        # Qwen3-1.7B uses a thinking template. Start its constrained answer
+        # after the empty reasoning block, leaving all tokens for the minutes.
+        prefix = "<think>\n\n</think>\n\n"
+        rules = rules.replace("无实质内容只输出“略”。", "").replace(
+            "总共最多15行", "仔细核对每条发言的行动和负责人。总共最多15行")
     return (f"<|im_start|>system\n{rules}<|im_end|>\n<|im_start|>user\n{task}\n"
-            f"{data}\n<|im_end|>\n<|im_start|>assistant\n")
+            f"{data}\n<|im_end|>\n<|im_start|>assistant\n{prefix}")
 
 
 def infer(folder, prompt):
@@ -251,7 +261,9 @@ def display_text(item, numbered):
     # cannot create a new speaker label, even in a legacy two-track session.
     label = re.search(r"(?:发言人|说话人|speaker)\s*[0-9０-９一二三四五六七八九十]", item.text, re.I)
     attribution = re.search(r"发言人|说话人|本人|远端|录音者|我[来会将负责]|负责|表示|提议|由.{1,6}完成", item.text)
-    quote = label or (numbered and (item.kind == "行动" or attribution))
+    # Use the cited words for assignments even on an unlabelled mixed track.
+    quote = label or (numbered and (item.kind == "行动" or attribution)) or (
+        MODEL == PORTABLE_MODEL and item.kind == "行动")
     text = f"“{item.original}”" if quote else item.text
     if item.uncertain:
         text = f"【{REVIEW}】“{item.original}”"

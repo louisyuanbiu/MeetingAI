@@ -1,5 +1,7 @@
 # Local tools, downloaded packages and build output
 bin/
+/out/
+/dist/
 packages/
 runtime/
 llama/

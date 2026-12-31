@@ -7,6 +7,7 @@ import struct
 import subprocess
 import sys
 import threading
+from model_paths import native_path
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "models" / "sherpa-onnx-whisper-turbo"
@@ -17,7 +18,7 @@ RATE = 16000
 
 def load():
     import sherpa_onnx
-    encoder, decoder, tokens = [str(FOLDER / f) for f in FILES]
+    encoder, decoder, tokens = [native_path(FOLDER / f) for f in FILES]
     return sherpa_onnx.OfflineRecognizer.from_whisper(
         encoder=encoder, decoder=decoder, tokens=tokens, language="", task="transcribe",
         num_threads=min(4, max(1, (os.cpu_count() or 2)//2)), provider="cpu")

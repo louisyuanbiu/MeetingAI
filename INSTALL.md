@@ -1,5 +1,7 @@
 # 从源码安装 MeetingAI
 
+只想使用程序时，下载 [Windows x64 免安装版](https://github.com/louisyuanbiu/MeetingAI/releases/latest/download/MeetingAI-Windows-x64.zip)，完整解压后打开根目录的 `MeetingAI.exe`。便携版可跳过以下构建和安装步骤。若系统提示缺少 MSVCP140 等组件，请检查 [Microsoft Visual C++ x64 运行库](https://aka.ms/vc14/vc_redist.x64.exe)。
+
 下列步骤适用于 Windows 11 x64。将仓库克隆到当前用户可写的目录。录音、词库、模型和程序设置都保存在项目目录下，建议避开自动同步到公共网盘的文件夹。
 
 ## 1. 构建桌面程序
@@ -38,6 +40,8 @@
 
 ## 3. 按需添加功能
 
+便携版已经带有发言人模型、llama.cpp 和 [Qwen3-1.7B Q4_K_M](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/tree/d7f544eead698dbd1f15126ef60b45a1e1933222)。如同时放入下表中的 Qwen3 4B 模型，程序会优先使用 4B。使用 1.7B 时，本机纪要的行动项直接引用发言，引用时间可用于核对原音。
+
 | 功能 | 下载和放置方式 |
 | --- | --- |
 | 本机生成摘要和行动项 | 解压 [llama.cpp b13710 Windows x64 CPU 版](https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-win-cpu-x64.zip)，让 `llama\llama-completion.exe` 与配套 DLL 位于同一目录。把 [Qwen3-4B-Instruct-2507 Q4_K_M](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/blob/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf) 保存为 `models\Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。 |
@@ -75,3 +79,13 @@
 ~~~
 
 `tests\` 还包含需要额外模型、合成音视频、特定设备或本地测试目录的集成测试。仓库不附带录音、截图、测试结果或 `combined-fixture` 等本机数据。运行桌面、麦克风或真实会议环境测试前，请先检查脚本说明和采集范围。
+
+## 维护者打包
+
+在干净的 Git 工作区完成上述构建，准备发言人模型、1.7B 的 `Qwen3-1.7B-Q4_K_M.gguf` 和原始 llama.cpp ZIP。使用 [FFmpeg 构建流程](.github/workflows/build-ffmpeg.yml) 或在 Ubuntu 24.04 运行 `bash tools/build-ffmpeg.sh`，得到 `ffmpeg.exe`、`FFmpeg-GPL.txt` 与 `FFmpeg-source.tar.xz`，放到 `out`。然后在 Windows 运行以下命令。
+
+~~~powershell
+.\tools\package-portable.ps1 -Output .\dist -MediaDir .\out -LlamaZip .\packages\llama.zip -SummaryModel .\models\Qwen3-1.7B-Q4_K_M.gguf
+~~~
+
+脚本校验模型和推理工具，从已构建的干净运行环境取文件，使用通用词库模板。发布前需在独立目录解压验证，将便携版 ZIP、对应 FFmpeg 源码包及 `SHA256SUMS.txt` 一起放入 Release。

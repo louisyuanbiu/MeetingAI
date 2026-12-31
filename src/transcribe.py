@@ -11,6 +11,7 @@ import re
 import time
 import wave
 from session_layout import APPLICATIONS, file_at, room_video, room_video_label, session_name, transcript_link, work_dir
+from model_paths import native_path
 
 RATE = 16_000
 MODELS = Path(__file__).resolve().parents[1] / "models"
@@ -450,13 +451,13 @@ def run(folder, follow):
         if not (MODELS / name).is_file():
             raise FileNotFoundError(f"缺少本地模型文件 {name}")
     config = sherpa_onnx.VadModelConfig()
-    config.silero_vad.model = str(MODELS / "silero_vad.onnx")
+    config.silero_vad.model = native_path(MODELS / "silero_vad.onnx")
     config.silero_vad.threshold = 0.45
     config.silero_vad.min_speech_duration = 0.17
     config.silero_vad.min_silence_duration = 0.5
     config.silero_vad.max_speech_duration = 18.0
     recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
-        model=str(MODELS / "model.int8.onnx"), tokens=str(MODELS / "tokens.txt"),
+        model=native_path(MODELS / "model.int8.onnx"), tokens=native_path(MODELS / "tokens.txt"),
         num_threads=2, language="auto", use_itn=True,
     )
     room = recording_mode(folder) == "room"
@@ -520,6 +521,7 @@ def main():
     parser.add_argument("--follow", action="store_true")
     args = parser.parse_args()
     folder = work_dir(args.folder.absolute()).resolve(strict=True)
+    os.chdir(MODELS.parent)
     try:
         run(folder, args.follow)
     except Exception as exc:
