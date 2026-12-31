@@ -1,4 +1,4 @@
-name: Assemble verified Windows Lite ZIP and model in a draft release
+name: Assemble verified Windows model packs in a draft release
 
 on:
   workflow_dispatch:
@@ -6,14 +6,11 @@ on:
       release_id:
         description: Numeric ID of the draft release
         required: true
-      parts:
-        description: Ordered, comma-separated asset IDs of the staged runtime ZIP
+      asr_sha256:
+        description: Expected SHA-256 of the complete MeetingAI-ASR.zip
         required: true
-      runtime_sha256:
-        description: Expected runtime ZIP SHA-256
-        required: true
-      archive_sha256:
-        description: Expected SHA-256 of the Lite ZIP tested on Windows
+      speaker_sha256:
+        description: Expected SHA-256 of the complete MeetingAI-Speakers.zip
         required: true
 
 permissions:
@@ -26,39 +23,45 @@ jobs:
     timeout-minutes: 25
     env:
       RELEASE: ${{ inputs.release_id }}
-      NAME: MeetingAI-Lite-Windows-x64.zip
+      ASR_SHA: ${{ inputs.asr_sha256 }}
+      SPEAKER_SHA: ${{ inputs.speaker_sha256 }}
       GGUF: Qwen3-1.7B-Q4_K_M.gguf
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify the staged runtime
+      - name: Download the two staged packs from the draft
         env:
           GH_TOKEN: ${{ github.token }}
-          PARTS: ${{ inputs.parts }}
-          RUNTIME_SHA: ${{ inputs.runtime_sha256 }}
         run: |
           set -euo pipefail
-          [[ $RELEASE =~ ^[0-9]+$ && $PARTS =~ ^[0-9]+(,[0-9]+)*$ && $RUNTIME_SHA =~ ^[0-9a-f]{64}$ ]]
+          [[ $RELEASE =~ ^[0-9]+$ && $ASR_SHA =~ ^[0-9a-f]{64}$ && $SPEAKER_SHA =~ ^[0-9a-f]{64}$ ]]
           api="repos/$GITHUB_REPOSITORY/releases"
           gh api "$api/$RELEASE" > draft.json
           jq -e '.draft == true' draft.json
-          IFS=, read -ra ids <<< "$PARTS"
-          for id in "${ids[@]}"; do
-            jq -e --argjson id "$id" '.assets[] | select(.id == $id and .state == "uploaded") | .name | startswith("portable-stage-")' draft.json
-            gh api -H 'Accept: application/octet-stream' "$api/assets/$id" >> runtime.zip
+          mkdir base
+          for name in MeetingAI-ASR-base.zip MeetingAI-Speakers-base.zip; do
+            asset=$(jq -ce --arg name "$name" \
+              '.assets[] | select(.name == $name and .state == "uploaded")' draft.json)
+            id=$(jq -er '.id | numbers' <<< "$asset")
+            gh api -H 'Accept: application/octet-stream' "$api/assets/$id" > "base/$name"
+            [[ $(stat -c %s "base/$name") == "$(jq -er '.size' <<< "$asset")" ]]
+            sha=$(jq -r '.digest // empty' <<< "$asset")
+            if [[ -n $sha ]]; then
+              [[ $sha == "sha256:$(sha256sum "base/$name" | cut -d ' ' -f1)" ]]
+            fi
           done
-          echo "$RUNTIME_SHA  runtime.zip" | sha256sum --check
-      - name: Verify the separate GGUF and compare the Lite ZIP with the Windows build
-        env:
-          ARCHIVE_SHA: ${{ inputs.archive_sha256 }}
+      - name: Add pinned weights and compare both packs with the Windows build
         run: |
           set -euo pipefail
-          [[ $ARCHIVE_SHA =~ ^[0-9a-f]{64}$ ]]
-          python3 tools/assemble-portable.py runtime.zip "$NAME" --gguf
-          echo "$ARCHIVE_SHA  $NAME" | sha256sum --check
-          unzip -tq "$NAME"
-      - name: Attach the ZIP and standalone model without replacing or publishing
+          python3 tools/assemble-portable.py base output --gguf
+          cd output
+          echo "$ASR_SHA  MeetingAI-ASR.zip" | sha256sum --check
+          echo "$SPEAKER_SHA  MeetingAI-Speakers.zip" | sha256sum --check
+          unzip -tq MeetingAI-ASR.zip
+          unzip -tq MeetingAI-Speakers.zip
+      - name: Attach the two ZIPs and standalone model without replacing or publishing
+        working-directory: output
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -91,5 +94,6 @@ jobs:
             fi
             echo "Verified $name ($size bytes, $actual)"
           }
-          attach "$NAME" application/zip
+          attach MeetingAI-ASR.zip application/zip
+          attach MeetingAI-Speakers.zip application/zip
           attach "$GGUF" application/octet-stream
