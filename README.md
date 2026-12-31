@@ -4,11 +4,15 @@ Windows 会议记录工具，支持 Zoom、Teams、腾讯会议、飞书会议�
 
 ## Windows 免安装版
 
-**[下载 MeetingAI Windows x64 便携版](https://github.com/louisyuanbiu/MeetingAI/releases/latest/download/MeetingAI-Windows-x64.zip)** · [发布说明和校验值](https://github.com/louisyuanbiu/MeetingAI/releases/latest)
+**[下载 MeetingAI 轻量版 · Windows x64 · 约 357 MB](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.1/MeetingAI-Lite-Windows-x64.zip)** · [v1.0.1 发布说明和校验值](https://github.com/louisyuanbiu/MeetingAI/releases/tag/v1.0.1)
 
-在 Windows 11 x64 上选择 **全部解压**，打开 `MeetingAI` 文件夹，双击最外层的 `MeetingAI.exe`。请把整个目录放在可写的位置。无需自行编译、安装 Python 或下载基础模型。
+在 Windows 11 x64 上将 ZIP **全部解压**到可写目录，打开 `MeetingAI` 文件夹，双击 `MeetingAI.exe`。轻量版内置本机转写和发言人区分所需的模型，无需安装 Python 或 FFmpeg。首次启动不会自动下载模型。
 
-便携版内含本机转写、发言人区分和 Qwen3 1.7B 摘要模型。行动项引用原话，便于核对分工和时间。第二遍 Whisper 听写和更大的 Qwen3 4B 模型可按[安装指南](INSTALL.md)选装。在线助手需另行安装并登录。
+- **录音和转写**　直接选择 **仅本机整理**。未安装摘要模型时，程序会保留逐字稿和摘录。
+- **本机生成摘要和行动项**　轻量版已包含 llama.cpp，Qwen3 模型需另行下载。双击根目录的 `下载本地纪要模型.exe`，点击 **下载模型**。工具会校验 SHA-256，并将模型保存到 `models\Qwen3-1.7B-Q4_K_M.gguf`。也可以[手动下载同一版本的模型附件](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.1/Qwen3-1.7B-Q4_K_M.gguf)，放到上述位置。1.7B 模型生成的行动项引用发言原话，方便核对。
+- **在线整理**　按需安装并登录 Codex、WorkBuddy 或 Claude Code。使用在线助手无需下载本机摘要模型。
+
+第二遍 Whisper 听写和更大的 Qwen3 4B 模型可按[安装指南](INSTALL.md)选装。
 
 **录制前请征得参会人同意。** 全新安装默认选择 **仅本机整理**。选择在线助手后，程序会记住该设置。按所选方式，逐字稿、原音或截图可能在录制期间就发往对应服务。开始前请核对右上角的整理方式和录屏范围，详见[数据范围](#数据范围)。
 
@@ -161,7 +165,7 @@ Set-Location MeetingAI
 
 ## 中英文技术会议校对
 
-仍然只需点 **开始记录** 和 **结束记录**。四种线上会议和现场讨论共用本机转写程序，新录音自动启用。已有的会议文档不会自动修改。在 **重新整理** 菜单中选择 **仅本机整理**、**Codex 文字整理** 或 **Codex 图文整理** 会重跑本机双模型转写。若希望 Codex 直接听录音，请在同一菜单中选择 **Codex 原音重整** 或 **Codex 原音图文**。
+仍然只需点 **开始记录** 和 **结束记录**。四种线上会议和现场讨论共用本机转写程序，新录音自动启用。已有的会议文档不会自动修改。在 **重新整理** 菜单中选择 **仅本机整理**、**Codex 文字整理** 或 **Codex 图文整理** 会重跑本机转写。选装 Whisper Turbo 后可启用双模型复核。若希望 Codex 直接听录音，请在同一菜单中选择 **Codex 原音重整** 或 **Codex 原音图文**。
 
 1. **本机双模型。** SenseVoice 先识别发言，另一进程中的 Whisper Turbo INT8 用同一段已经过静音保护的音频独立听写。每次只处理一段，在录音过程中即可复核已保存的分段。会后仍需等待剩余音频处理完。界面显示进度，HTML 显示最终复核数。第二模型丢失、启动失败或超时时保留首轮文字，完成的部分仍可使用。
 2. **术语。** `专业词库.tsv`（首次构建从[示例词库](专业词库.example.tsv)复制） 收录中英文技术讨论中的英文术语，包括时序约束、复位、低功耗、验证和代码评审。词库可以统一分词和大小写。改动词义需要同一句的技术语境和第二次听写共同支持。例如，时序约束里的 false pass 可能指 false path，讨论测试误通过时则应保留 false pass。程序不会把两个模型的整句互相覆盖。
@@ -203,7 +207,7 @@ power domain	电源|隔离|低功耗|UPF
 - **会议声** 线上默认来自所选客户端进程及其子进程。手动选用播放设备时，录入该设备的全部输出。线上会议的 **我** 表示本机麦克风，旁人的声音也可能被录入。
 - **Codex 原音图文** 和 **Codex 原音重整** 会发送本场原音。现场讨论的音频来自现场麦克风，线上会议的音频为已保存的会议声与麦克风混音。现场模式不跟随会议软件静音。已被录音笔屏蔽的声音不会恢复。两种模式都不发送整段录像或本机逐字稿。**原音图文** 会额外发送候选截图。没有整场张数上限，发送的候选可能多于最终嵌入的图片。画面变化越频繁，可能使用越多 Codex 额度和本地磁盘空间。选择整屏时请留意其他窗口和通知。
 - **Codex 图文整理** 和 **Codex 文字整理** 发送逐字稿中的发言原文、发言序号、时间和标签。图文整理还会按录屏变化分批发送候选截图和对应时间，整场不限张数。单窗口模式下只会发送窗口截图。发送的候选截图可能多于最终嵌入的图片。这两种方式不上传音视频文件。上述 Codex 模式使用 Codex 账号额度，需要联网并保持登录。模型由 Codex 默认选择，返回的模型名称保存在 `会议数据\summary-model.txt` 中。
-- **仅本机整理** 使用本地 Qwen 模型，不发送会议内容，不分析画面。Codex 图文整理无法提取截图或图文引用核对失败时，会尝试改用文字整理。Codex 文字或逐字稿图文整理登录失败、超时或不可用时，会尝试本机整理。若均不可用，保留逐字摘录。可查看 HTML 顶部的实际模式和提示。已经发起的在线请求即使后来改用本机结果，也可能已经发送了逐字稿或候选截图。
+- **仅本机整理** 不发送会议内容，不分析画面。已安装本地 Qwen 模型时会生成摘要，缺少模型时保留逐字稿和摘录。Codex 图文整理无法提取截图或图文引用核对失败时，会尝试改用文字整理。Codex 文字或逐字稿图文整理登录失败、超时或不可用时，会尝试本机整理。若均不可用，保留逐字摘录。可查看 HTML 顶部的实际模式和提示。已经发起的在线请求即使后来改用本机结果，也可能已经发送了逐字稿或候选截图。
 - **发言人1、发言人2** 等按本场首次识别顺序分配。同一人再次开口时尽量沿用编号。编号每场重新分配，声音特征只在本次处理的内存中使用。明确自报姓名时会摘录对应原话。不会读取参会名单或根据声音猜姓名。短句、相似声音、网络失真或多人同时讲话可能导致误判，无法区分时保留“会议声”或“现场发言”。
 - 自动转写与整理可能有误。时间戳表示录音内的参考位置，编号只代表发言来源，任务负责人可能是发言中提到的其他人。请回放核对关键人名、术语、数字、分工和更正后的期限。
 
@@ -251,7 +255,7 @@ power domain	电源|隔离|低功耗|UPF
 
 内置阅读页依赖 Windows WebView2 Runtime。构建脚本使用 [Microsoft.Web.WebView2 1.0.3405.78](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3405.78) 并核验 SDK 文件。阅读页不可用时，录音笔保留本地 HTML，窗口会提示原因并显示文字版。
 
-程序在 bin\MeetingAI.exe。请保留 bin、src、runtime、llama 和 models 的相对位置。Windows x64 版本使用 .NET Framework、NAudio 2.2.1、WASAPI 和 FFmpeg 7.1。视频采用 H.264、每秒 10 帧，最大 1920 × 1080，按比例缩放。嵌入式 Python 3.12.10 使用 NumPy 1.26.4、sherpa-onnx 1.12.31、Silero VAD、SenseVoice、ONNX Runtime 1.22.1、pyannote segmentation 3.0 和 3D-Speaker ERes2Net。说话人模型和四人中文测试音频来自 [sherpa-onnx 的模型示例](https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/models.html)。本机纪要使用 llama.cpp b13710 与 Qwen3-4B-Instruct-2507 Q4_K_M。各组件保留原许可。
+源码构建的程序在 bin\MeetingAI.exe，轻量版从根目录的 MeetingAI.exe 启动。请保留 bin、src、runtime、llama 和 models 的相对位置。Windows x64 版本使用 .NET Framework、NAudio 2.2.1、WASAPI 和 FFmpeg 7.1。视频采用 H.264、每秒 10 帧，最大 1920 × 1080，按比例缩放。嵌入式 Python 3.12.10 使用 NumPy 1.26.4、sherpa-onnx 1.12.31、Silero VAD、SenseVoice、ONNX Runtime 1.22.1、pyannote segmentation 3.0 和 3D-Speaker ERes2Net。说话人模型和四人中文测试音频来自 [sherpa-onnx 的模型示例](https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/models.html)。本机摘要使用 llama.cpp b13710，支持选装 Qwen3-1.7B Q4_K_M 和 Qwen3-4B-Instruct-2507 Q4_K_M。各组件保留原许可。
 
 使用 PowerShell 7.4 或更高版本运行 .\build.ps1 重新编译，运行 .\desktop.ps1 创建快捷方式。测试用 .\build.ps1 -Test -Stage 编译，.\tests\Fixture.ps1 准备合成语音，.\bin\UITest.exe 模拟点击并使用生成的视频测试图案。测试版本不会启动真实音频或屏幕采集。设定 MEETINGAI_TEST_CODEX=1 时它会将合成语音的转写提交给 Codex 测试。
 

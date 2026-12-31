@@ -315,7 +315,7 @@ namespace MeetingAI
                 Action<string> add=mode=>{
                     bool pictures=Session.UsesTranscriptImages(mode);
                     if(pictures && !screen)return;
-                    string title=mode=="local"?"仅本机整理 · 不发送会议内容":Session.AssistantName(mode)+
+                    string title=mode=="local"?Session.LocalLabel:Session.AssistantName(mode)+
                         (pictures?" 图文整理 · 逐字稿和"+scope:" 文字整理 · 只发送逐字稿");
                     var option=new ToolStripMenuItem(title,null,delegate{
                         if(meeting==target)RetryAs(mode);
@@ -349,7 +349,8 @@ namespace MeetingAI
         }
         internal static string RetryPrompt(Session target,string mode)
         {
-            if(mode=="local")return "将在本机重新转写和整理，不发送会议内容。";
+            if(mode=="local")return Session.HasLocalModel ? "将在本机重新转写和整理，不发送会议内容。" :
+                "未安装本地纪要模型。本次仅在本机生成逐字稿和发言摘录，不发送会议内容。";
             string assistant=Session.AssistantName(mode);
             bool pictures=Session.UsesTranscriptImages(mode);
             string scope=target.ScreenshotScope;
@@ -365,6 +366,12 @@ namespace MeetingAI
             try{
                 bool pictures=Session.UsesTranscriptImages(mode);
                 if(pictures && !CanUseImages(target))return;
+                if(mode=="local" && !Session.HasLocalModel && (target.Has(Session.Note) || target.Has(Session.Html))
+                    && target.Read("summary-source.txt")!="extract"){
+                    MessageBox.Show(this,"已保留原纪要。请先" + (File.Exists(Session.ModelDownloader)
+                        ? "运行“下载本地纪要模型.exe”安装模型" : "安装本地纪要模型") + "，再重新整理。","重新整理");
+                    return;
+                }
                 string how=RetryPrompt(target,mode);
                 if(MessageBox.Show(this,how+"\n将先备份已有的文档。继续吗？",
                     "重新整理",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;

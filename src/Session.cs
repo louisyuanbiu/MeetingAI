@@ -16,6 +16,14 @@ namespace MeetingAI
         internal static readonly string Root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".."));
         internal static string Library = Path.Combine(Root, "录音记录");
         internal static readonly string Preferences = Path.Combine(Root, "devices.txt");
+        internal static readonly string ModelDownloader = Path.Combine(Root, "下载本地纪要模型.exe");
+        internal static bool HasLocalModel {
+            get { return File.Exists(Path.Combine(Root,"models","Qwen3-1.7B-Q4_K_M.gguf")) ||
+                         File.Exists(Path.Combine(Root,"models","Qwen3-4B-Instruct-2507-Q4_K_M.gguf")); }
+        }
+        internal static string LocalLabel {
+            get { return HasLocalModel ? "仅本机整理 · 不发送会议内容" : "仅本机整理 · 转写与摘录，不上传"; }
+        }
         internal readonly string Folder;
         internal readonly string WorkFolder;
         internal bool ArchiveOnly {get;private set;}
@@ -435,7 +443,9 @@ namespace MeetingAI
             }
             if (state == "fallback") {
                 if (summary.StartsWith("保留原纪要")) return issue + "本次整理失败 · 保留原纪要";
-                return issue + (asr.Contains("未识别出发言") ? "未识别出发言，请检查设备" : "已保存摘录 · 可重新整理");
+                if (asr.Contains("未识别出发言")) return issue + "未识别出发言，请检查设备";
+                return issue + (!HasLocalModel && File.Exists(ModelDownloader)
+                    ? "已保存摘录 · 可按需下载本地纪要模型" : "已保存摘录 · 可重新整理");
             }
             if (state == "asr_failed") return issue + (asr.StartsWith("转写失败") ? asr : "转写失败 · 可重试");
             if (state == "minutes_failed" || state == "failed") return issue + "整理失败 · 可查看已有内容并重试";

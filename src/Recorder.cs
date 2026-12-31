@@ -254,7 +254,15 @@ namespace MeetingAI
                 add(mode,Session.AssistantName(mode)+(pictures?" 图文整理 · "+visual:" 文字整理 · 会后只发送逐字稿"));
             }
             menu.Items.Add(new ToolStripSeparator());
-            add("local","仅本机整理 · 不发送会议内容");
+            add("local",Session.LocalLabel);
+            if(!Session.HasLocalModel && File.Exists(Session.ModelDownloader)){
+                menu.Items.Add("下载本地纪要模型…",null,delegate{
+                    try{
+                        using(Process.Start(new ProcessStartInfo(Session.ModelDownloader){
+                            WorkingDirectory=Session.Root,UseShellExecute=false})){}
+                    }catch(Exception ex){Problem("无法启动模型下载工具。\n"+ex.Message);}
+                });
+            }
             menu.Items.Add(new ToolStripSeparator());
             var setup=new ToolStripMenuItem("助手检测与登录…"){
                 ToolTipText="发送不含会议内容的固定测试，不更改本机整理方式。"};

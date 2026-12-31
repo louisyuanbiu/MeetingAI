@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$Output,
     [Parameter(Mandatory)][string]$MediaDir,
     [Parameter(Mandatory)][string]$LlamaZip,
-    [Parameter(Mandatory)][string]$SummaryModel,
+    [string]$StageDir,
     [string]$BuildDir = (Split-Path -Parent $PSScriptRoot),
     [string]$ModelDir = (Join-Path $BuildDir 'models')
 )
@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $outputPath = [IO.Path]::GetFullPath($Output)
 $app = Join-Path $outputPath 'MeetingAI'
-$zipPath = Join-Path $outputPath 'MeetingAI-Windows-x64.zip'
+$zipPath = Join-Path $outputPath 'MeetingAI-Lite-Windows-x64.zip'
 if ((Test-Path -LiteralPath $app) -or (Test-Path -LiteralPath $zipPath)) {
     throw "Use a new output directory to avoid including old files."
 }
@@ -80,18 +80,31 @@ foreach ($name in 'LICENSE','README.md') {
     $key = "sherpa-onnx-pyannote-segmentation-3-0\$name"
     Copy-PortableFile "$ModelDir\$key" "models\$key"
 }
-Copy-PortableFile $SummaryModel 'models\Qwen3-1.7B-Q4_K_M.gguf' 'b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897'
-
 $compiler = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $compiler /nologo /codepage:65001 /optimize+ /platform:x64 /target:winexe /r:System.Windows.Forms.dll "/out:$app\MeetingAI.exe" "/win32icon:$BuildDir\bin\MeetingAI.ico" "$PSScriptRoot\PortableLauncher.cs"
 if ($LASTEXITCODE) { throw 'Launcher build failed' }
+& $compiler /nologo /codepage:65001 /optimize+ /platform:x64 /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll "/out:$app\下载本地纪要模型.exe" "/win32icon:$BuildDir\bin\MeetingAI.ico" "$PSScriptRoot\ModelDownload.cs"
+if ($LASTEXITCODE) { throw 'Model downloader build failed' }
 $test = Start-Process -FilePath "$app\MeetingAI.exe" -ArgumentList '--check' -WindowStyle Hidden -Wait -PassThru
 if ($test.ExitCode) { throw 'Portable launcher check failed' }
-& "$app\runtime\python.exe" -I -B -X utf8 -c 'import numpy, onnxruntime, sherpa_onnx, pipeline, minutes; assert minutes.MODEL.is_file() and minutes.EXE.is_file()'
+& "$app\runtime\python.exe" -I -B -X utf8 -c 'import numpy, onnxruntime, sherpa_onnx, pipeline, minutes; assert not minutes.MODEL.is_file() and minutes.EXE.is_file()'
 if ($LASTEXITCODE) { throw 'Portable runtime check failed' }
-[IO.Compression.ZipFile]::CreateFromDirectory($app, $zipPath, [IO.Compression.CompressionLevel]::Fastest, $true, [Text.Encoding]::UTF8)
+if ($StageDir) {
+    # Build the same ZIP as the release workflow, and keep its runtime input outside the app.
+    $stage = [IO.Path]::GetFullPath($StageDir)
+    if ($stage -eq $app -or $stage.StartsWith("$app\", [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Choose a staging directory outside MeetingAI'
+    }
+    [IO.Directory]::CreateDirectory($stage) | Out-Null
+    $core = Join-Path $stage 'runtime.zip'
+    & "$app\runtime\python.exe" -I -B -X utf8 "$PSScriptRoot\assemble-portable.py" $core $zipPath --stage-from $app --models "$app\models"
+    if ($LASTEXITCODE) { throw 'Lite ZIP assembly failed' }
+} else {
+    [IO.Compression.ZipFile]::CreateFromDirectory($app, $zipPath, [IO.Compression.CompressionLevel]::Fastest, $true, [Text.Encoding]::UTF8)
+}
 if ((Get-Item -LiteralPath $zipPath).Length -ge 2GB) { throw 'ZIP exceeds GitHub Release size limit' }
 Get-FileHash -LiteralPath $zipPath,"$outputPath\FFmpeg-source.tar.xz" | ForEach-Object {
     "$($_.Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($_.Path))"
 } | Set-Content -LiteralPath "$outputPath\SHA256SUMS.txt" -Encoding ascii
+Add-Content -LiteralPath "$outputPath\SHA256SUMS.txt" -Encoding ascii -Value 'b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897  Qwen3-1.7B-Q4_K_M.gguf'
 Get-Content -LiteralPath "$outputPath\SHA256SUMS.txt"

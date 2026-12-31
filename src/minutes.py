@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 from transcribe import recording_mode, write
-from report import load_review, parse_transcript
+from report import load_review, parse_transcript, read
 from session_layout import file_at, transcript_link, work_dir
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -118,9 +118,15 @@ def prompt_for(records, merging, room=False):
             f"{data}\n<|im_end|>\n<|im_start|>assistant\n{prefix}")
 
 
+class MissingModel(RuntimeError):
+    """An installation without GGUF weights can still publish transcript excerpts."""
+
+
 def infer(folder, prompt):
-    if not EXE.is_file() or not MODEL.is_file():
-        raise RuntimeError("缺少本地纪要模型或运行程序")
+    if not MODEL.is_file():
+        raise MissingModel("未安装本地纪要模型，可运行“下载本地纪要模型.exe”")
+    if not EXE.is_file():
+        raise RuntimeError("缺少本地纪要运行程序 llama-completion.exe")
     # Pass text via a temporary file inside the session, not the process
     # command line. The child reads no stdin and never starts a server.
     with tempfile.TemporaryDirectory(dir=folder, prefix=".summary-") as tmp:
@@ -310,7 +316,13 @@ def run(folder):
             reason = "无法读取文件或启动模型"
         else:
             reason = " ".join(str(exc).split())[:80] or "本地模型未能完成整理"
-        if result.is_file() and result.stat().st_size:
+        preserve = result.is_file() and result.stat().st_size > 0
+        if isinstance(exc, MissingModel):
+            # Only a previous excerpt may be refreshed without a model. An
+            # unmarked document or a stand-alone HTML report might be an original.
+            preserve = (preserve or file_at(folder, "会议纪要.html").is_file()) and (
+                read(folder, "summary-source.txt") != "extract")
+        if preserve:
             write(status, "保留原纪要 · " + reason)
         else:
             write(result, (folder / "draft.md").read_text(encoding="utf-8-sig"))

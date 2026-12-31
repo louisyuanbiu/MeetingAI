@@ -1,4 +1,4 @@
-name: Assemble verified Windows ZIP in a draft release
+name: Assemble verified Windows Lite ZIP and model in a draft release
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ on:
         description: Expected runtime ZIP SHA-256
         required: true
       archive_sha256:
-        description: Expected SHA-256 of the complete ZIP tested on Windows
+        description: Expected SHA-256 of the Lite ZIP tested on Windows
         required: true
 
 permissions:
@@ -26,7 +26,8 @@ jobs:
     timeout-minutes: 25
     env:
       RELEASE: ${{ inputs.release_id }}
-      NAME: MeetingAI-Windows-x64.zip
+      NAME: MeetingAI-Lite-Windows-x64.zip
+      GGUF: Qwen3-1.7B-Q4_K_M.gguf
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,23 +49,47 @@ jobs:
             gh api -H 'Accept: application/octet-stream' "$api/assets/$id" >> runtime.zip
           done
           echo "$RUNTIME_SHA  runtime.zip" | sha256sum --check
-      - name: Add the three pinned models and compare with the locally tested ZIP
+      - name: Verify the separate GGUF and compare the Lite ZIP with the Windows build
         env:
           ARCHIVE_SHA: ${{ inputs.archive_sha256 }}
         run: |
           set -euo pipefail
           [[ $ARCHIVE_SHA =~ ^[0-9a-f]{64}$ ]]
-          python3 tools/assemble-portable.py runtime.zip "$NAME"
+          python3 tools/assemble-portable.py runtime.zip "$NAME" --gguf
           echo "$ARCHIVE_SHA  $NAME" | sha256sum --check
           unzip -tq "$NAME"
-      - name: Attach ZIP without publishing or replacing any asset
+      - name: Attach the ZIP and standalone model without replacing or publishing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE" | jq -e '.draft == true'
-          printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
-            curl --config - --fail-with-body -sS -X POST -H 'Content-Type: application/zip' \
-              --upload-file "$NAME" \
-              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE/assets?name=$NAME" |
-            jq -e 'select(.state == "uploaded") | {name, size, digest}'
+          api="repos/$GITHUB_REPOSITORY/releases"
+          attach() {
+            local name=$1 type=$2 size sha asset id actual
+            size=$(stat -c %s "$name")
+            sha=$(sha256sum "$name" | cut -d ' ' -f1)
+            gh api "$api/$RELEASE" > draft.json
+            jq -e '.draft == true' draft.json
+            asset=$(jq -c --arg name "$name" '.assets[] | select(.name == $name)' draft.json)
+            if [[ -z $asset ]]; then
+              asset=$(printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
+                curl --config - --fail-with-body -sS -X POST -H "Content-Type: $type" \
+                  --upload-file "$name" \
+                  "https://uploads.github.com/$api/$RELEASE/assets?name=$name")
+            fi
+            id=$(jq -er --arg name "$name" --argjson size "$size" \
+              'select(.name == $name and .state == "uploaded" and .size == $size) | .id | numbers' <<< "$asset")
+            actual=$(jq -r '.digest // empty' <<< "$asset")
+            if [[ -z $actual ]]; then
+              # Older assets can lack a recorded digest. Verify their actual bytes before reuse.
+              actual="sha256:$(gh api -H 'Accept: application/octet-stream' "$api/assets/$id" |
+                sha256sum | cut -d ' ' -f1)"
+            fi
+            if [[ $actual != "sha256:$sha" ]]; then
+              echo "Checksum mismatch for $name. Existing assets were left untouched." >&2
+              exit 1
+            fi
+            echo "Verified $name ($size bytes, $actual)"
+          }
+          attach "$NAME" application/zip
+          attach "$GGUF" application/octet-stream

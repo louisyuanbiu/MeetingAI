@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import minutes
+import pipeline
 
 
 SAMPLE = """# 会议逐字稿
@@ -124,6 +125,51 @@ class MinutesTest(unittest.TestCase):
             self.assertEqual(minutes.run(self.folder), 2)
             self.assertEqual(self.read(), "已有纪要")
             self.assertIn("保留原纪要", self.read("minutes.txt"))
+
+    def test_missing_model_publishes_then_refreshes_excerpts(self):
+        # Keep inference local to the fixture so the patched model path applies.
+        with patch.object(minutes, "MODEL", self.folder / "absent.gguf"), \
+             patch.object(pipeline, "run_worker", side_effect=lambda _, folder: minutes.run(folder)), \
+             patch.object(minutes.subprocess, "run") as launch:
+            self.assertEqual(pipeline.summarize(self.folder), ("extract", None))
+            self.assertEqual(self.read(), "逐字摘录")
+            self.assertIn("下载本地纪要模型.exe", self.read("minutes.txt"))
+            # pipeline.process records the published source after rendering HTML.
+            (self.folder / "summary-source.txt").write_text("extract\n", encoding="utf-8-sig")
+            (self.folder / "会议纪要.html").write_text("旧摘录页面", encoding="utf-8")
+            (self.folder / "draft.md").write_text("新摘录", encoding="utf-8")
+            self.assertEqual(pipeline.summarize(self.folder), ("extract", None))
+            self.assertEqual(self.read(), "新摘录")
+            self.assertTrue(self.read("minutes.txt").startswith("已保存摘录"))
+            launch.assert_not_called()
+
+    def test_missing_model_preserves_real_and_unmarked_minutes(self):
+        (self.folder / "会议纪要.md").write_text("已有纪要", encoding="utf-8")
+        with patch.object(minutes, "MODEL", self.folder / "absent.gguf"):
+            for source in (None, "local", "codex", "audio", "workbuddy", "unknown"):
+                with self.subTest(source=source):
+                    if source is not None:
+                        (self.folder / "summary-source.txt").write_text(source, encoding="utf-8")
+                    self.assertEqual(minutes.run(self.folder), 2)
+                    self.assertEqual(self.read(), "已有纪要")
+                    self.assertTrue(self.read("minutes.txt").startswith("保留原纪要"))
+
+    def test_missing_model_preserves_html_only_report(self):
+        (self.folder / "会议纪要.html").write_text("已有网页", encoding="utf-8")
+        with patch.object(minutes, "MODEL", self.folder / "absent.gguf"):
+            self.assertEqual(minutes.run(self.folder), 2)
+            self.assertTrue(self.read("minutes.txt").startswith("保留原纪要"))
+            self.assertFalse((self.folder / "会议纪要.md").exists())
+            self.assertEqual(self.read("会议纪要.html"), "已有网页")
+
+    def test_runner_failure_does_not_replace_previous_extract(self):
+        (self.folder / "summary-source.txt").write_text("extract", encoding="utf-8")
+        (self.folder / "会议纪要.md").write_text("旧摘录", encoding="utf-8")
+        with patch.object(minutes, "MODEL", self.transcript), \
+             patch.object(minutes, "EXE", self.folder / "absent.exe"):
+            self.assertEqual(minutes.run(self.folder), 2)
+            self.assertEqual(self.read(), "旧摘录")
+            self.assertIn("保留原纪要 · 缺少本地纪要运行程序", self.read("minutes.txt"))
 
     def test_map_reduce(self):
         self.transcript.write_text(SAMPLE * 50, encoding="utf-8")
