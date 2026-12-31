@@ -103,6 +103,55 @@ namespace MeetingAI
             form.Location=new Point(-29000,-29000);
             form.Show();
         }
+        // Run under an isolated root with the model files for the given case.
+        // Never start a downloader, display a window, or touch a recording device.
+        static void CheckModels(string expected)
+        {
+            bool asr=expected=="asr" || expected=="both";
+            bool summary=expected=="summary" || expected=="both";
+            if(Session.HasAsr!=asr || Session.HasLocalModel!=summary)
+                throw new Exception("Incorrect model detection: "+expected);
+            foreach(bool tab in new[]{false,true}){
+                var start=ModelManager.Command(tab);
+                if(start.FileName!=Path.Combine(Session.Root,"模型下载管理器.exe") || start.UseShellExecute ||
+                   start.WorkingDirectory!=Session.Root || start.Arguments!=(tab?"--summary":"--asr"))
+                    throw new Exception("Manager command");
+            }
+            using(var recorder=new Recorder())
+            using(var menu=recorder.BuildModeMenu()){
+                if(!recorder.Toggle.Enabled || !menu.Items.OfType<ToolStripMenuItem>().Any(m=>m.Text=="模型下载管理器…" && m.Enabled))
+                    throw new Exception("Missing recorder or manager");
+                if(Session.LocalLabel.Contains("仅保存")==asr)throw new Exception("Misleading recording mode");
+            }
+            var s=Session.Create();
+            s.Put("session.txt","recording-only fixture");
+            s.Put("audio-mode.txt","room");
+            s.Put("summary-mode.txt","local");
+            s.Put("summary-source.txt","recorded");
+            s.Put("state.txt","recorded");
+            s.Put("STOP","");
+            s.Put(Session.Html,"<title>录音回放</title>");
+            Directory.CreateDirectory(s.FileAt("audio"));
+            s.Put(@"audio\000000.ready","");
+            s.Put(@"audio\000000.mic.wav","fixture");
+            if(s.Processing || s.Status().Contains("失败") || s.Status().Contains("重新整理")!=asr ||
+               !s.Status().Contains("已保存") || Recorder.RecentAction(s)!="查看回放" ||
+               s.FinalHtmlReady || Session.FromOverview(Path.GetFileName(s.Folder))==null)
+                throw new Exception("Recording-only status: "+s.Status());
+            using(var reader=new Reader(null)){
+                reader.LoadList(s,null);
+                using(var menu=reader.BuildMenu()){
+                    var items=menu.Items.OfType<ToolStripMenuItem>();
+                    if(!items.Any(m=>m.Text=="模型下载管理器…") ||
+                       !items.Any(m=>m.Text.StartsWith("Codex 原音重整")) ||
+                       items.Single(m=>m.Text.StartsWith("仅本机整理")).Text.Contains("先下载")==asr)
+                        throw new Exception("Recording-only retry choices");
+                }
+                if(!reader.Controls.OfType<Button>().Any(b=>b.Text=="录音回放" && b.Enabled))
+                    throw new Exception("No playback tab");
+            }
+            Console.WriteLine("Offline model UI checks passed: "+expected);
+        }
         // Use only temporary fixtures. No capture, dialogs, workers or network.
         static void CheckRelisten()
         {
@@ -657,6 +706,7 @@ namespace MeetingAI
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Session.Library=Path.Combine(Session.Root,"tests","ui-录音记录-"+DateTime.Now.ToString("HHmmss_fff"));
+            if(args.Length==2 && args[0]=="--models"){ CheckModels(args[1]); return; }
             if(args.Length==1 && args[0]=="--layout"){ CheckSessionLayout(); return; }
             if(args.Length==2 && args[0]=="--auto-audio"){ CheckAutoAudio(args[1]); return; }
             if(args.Length==1 && args[0]=="--relisten"){ CheckRelisten(); return; }

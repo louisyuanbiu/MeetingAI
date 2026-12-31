@@ -133,7 +133,7 @@ class MinutesTest(unittest.TestCase):
              patch.object(minutes.subprocess, "run") as launch:
             self.assertEqual(pipeline.summarize(self.folder), ("extract", None))
             self.assertEqual(self.read(), "逐字摘录")
-            self.assertIn("下载本地纪要模型.exe", self.read("minutes.txt"))
+            self.assertIn("模型下载管理器.exe", self.read("minutes.txt"))
             # pipeline.process records the published source after rendering HTML.
             (self.folder / "summary-source.txt").write_text("extract\n", encoding="utf-8-sig")
             (self.folder / "会议纪要.html").write_text("旧摘录页面", encoding="utf-8")
@@ -146,7 +146,7 @@ class MinutesTest(unittest.TestCase):
     def test_missing_model_preserves_real_and_unmarked_minutes(self):
         (self.folder / "会议纪要.md").write_text("已有纪要", encoding="utf-8")
         with patch.object(minutes, "MODEL", self.folder / "absent.gguf"):
-            for source in (None, "local", "codex", "audio", "workbuddy", "unknown"):
+            for source in (None, "local", "codex", "audio", "workbuddy", "unknown", "recorded"):
                 with self.subTest(source=source):
                     if source is not None:
                         (self.folder / "summary-source.txt").write_text(source, encoding="utf-8")

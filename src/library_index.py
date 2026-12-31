@@ -92,7 +92,7 @@ def _entry(folder):
     counts = [(label,len(info[key])) for key,label in (("decisions","决定"),("actions","行动项"),
               ("questions","待确认"),("visuals","关键画面")) if isinstance(info.get(key),list) and info[key]]
     return dict(when=when, seq=int(folder.name[20:] or "1"), name=folder.name,
-                title=title, summary=_clean(info.get("overview"),900), excerpt=excerpt,
+                title=title, summary=_clean(info.get("overview"),900), excerpt=excerpt, recorded=source=="recorded",
                 source=source_name, agent=AGENT_NAMES.get(source,""), duration=duration, seconds=seconds, counts=counts,
                 video=allowed and _local(folder/"会议录像.mp4"),
                 screen=screen, audio=_local(folder/"会议录音.m4a"))
@@ -107,7 +107,7 @@ def _row(row):
     duration = f'<span class="duration">{_icon("clock")}{row["duration"]}</span>' if row["duration"] else ""
     source = escape(row["source"])
     chip = f'<span class="origin">{source}</span>' if source else ""
-    kind = "发言摘录" if row["excerpt"] else "会议纪要"
+    kind = "会议回放" if row["recorded"] else "发言摘录" if row["excerpt"] else "会议纪要"
     facts = "".join(f'<span>{label} <b>{number}</b></span>' for label,number in row["counts"])
     if row["video"]:
         label = f'{escape(row["screen"])}录屏' if row.get("screen") else "录像"

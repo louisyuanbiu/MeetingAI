@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -9,34 +12,62 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-// Optional, user-initiated download. No recording paths or assistant settings are read.
-static class SummaryModel
+// Only files named in the embedded release manifest can be installed.
+class Asset
 {
-    public const string Name = "Qwen3-1.7B-Q4_K_M.gguf";
-    public const long Size = 1107409472;
-    const string Hash = "B139949C5BD74937AD8ED8C8CF3D9FFB1E99C866C823204DC42C0D91FA181897";
-    public static readonly string FilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "models", Name);
-    public const string GitHub = "https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.1/" + Name;
-    public const string HuggingFace = "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/" + Name;
-
-    public static bool Verified(string file)
+    public readonly string Name, Hash;
+    public readonly long Size;
+    public static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
+    public string Target { get { return Path.Combine(Root, Name); } }
+    public Asset(string line)
     {
-        if (!File.Exists(file) || new FileInfo(file).Length != Size) return false;
+        string[] fields = line.Split(' ');
+        Name = fields[0];
+        Size = long.Parse(fields[1]);
+        Hash = fields[2];
+    }
+    public bool Present(string path)
+    {
+        return File.Exists(path) && new FileInfo(path).Length == Size;
+    }
+    public bool Verified(string path)
+    {
+        if (!Present(path)) return false;
         using (var sha = SHA256.Create())
-        using (var input = File.OpenRead(file))
-            return BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "") == Hash;
+        using (var input = File.OpenRead(path))
+            return string.Equals(BitConverter.ToString(sha.ComputeHash(input)).Replace("-", ""),
+                                 Hash, StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+sealed class ModelPack : Asset
+{
+    public const string GitHub = "https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/";
+    public const string Mirror = "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/";
+    public readonly List<Asset> Files = new List<Asset>();
+    public static readonly string Cache = Path.Combine(Root, ".meetingai-downloads");
+    public string Part { get { return Path.Combine(Cache, Name + ".part"); } }
+    public bool Installed { get { return Files.All(f => f.Present(f.Target)); } }
+    public bool Raw { get { return Name.EndsWith(".gguf"); } }
+    public ModelPack(string line) : base(line) {}
+    public static ModelPack[] Load()
+    {
+        var packs = new List<ModelPack>();
+        using (var reader = new StreamReader(typeof(ModelPack).Assembly.GetManifestResourceStream("components.txt"))) {
+            string line;
+            while ((line = reader.ReadLine()) != null) {
+                if (line.StartsWith("@")) packs.Add(new ModelPack(line.Substring(1)));
+                else if (line.Length != 0) packs.Last().Files.Add(new Asset(line));
+            }
+        }
+        if (packs.Count != 4 || packs.Any(p => p.Files.Count == 0))
+            throw new InvalidDataException("组件清单不完整。");
+        return packs.ToArray();
     }
 
-    public static async Task Install(HttpClient client, string url, Action<long> progress, CancellationToken cancel)
+    async Task Download(HttpClient client, string url, Action<long> progress, CancellationToken cancel)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-        if (File.Exists(FilePath)) {
-            progress(-1);
-            if (!await Task.Run(() => Verified(FilePath)))
-                throw new InvalidDataException("已有模型校验不符。请先移走 models 目录中的同名文件，再重试。");
-            return;
-        }
-        string part = FilePath + ".part";
+        string part = Part;
         using (var output = new FileStream(part, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 131072, true)) {
             if (output.Length > Size) output.SetLength(0);
             long offset = output.Length;
@@ -48,14 +79,14 @@ static class SummaryModel
                         reply.EnsureSuccessStatusCode();
                         if (reply.StatusCode == HttpStatusCode.PartialContent) {
                             var range = reply.Content.Headers.ContentRange;
-                            if (range == null || range.From != offset || range.Length != Size)
-                                throw new InvalidDataException("无法续传，请切换下载来源重试。");
+                            if (range == null || range.From != offset || range.Length != Size || range.To != Size - 1)
+                                throw new InvalidDataException("无法续传，请检查下载来源后重试。");
                         } else if (reply.StatusCode == HttpStatusCode.OK) {
                             offset = 0;
                         } else throw new InvalidDataException("下载来源没有返回模型文件。");
                         long? remaining = reply.Content.Headers.ContentLength;
                         if (remaining.HasValue && remaining.Value != Size - offset)
-                            throw new InvalidDataException("文件大小不符，请切换下载来源重试。");
+                            throw new InvalidDataException("文件大小不符，请检查下载来源后重试。");
                         output.SetLength(offset);
                         output.Position = offset;
                         using (var input = await reply.Content.ReadAsStreamAsync())
@@ -74,108 +105,269 @@ static class SummaryModel
                 }
             }
         }
-        cancel.ThrowIfCancellationRequested();
-        progress(-1);
-        if (!await Task.Run(() => Verified(part))) {
-            File.Delete(part);
-            throw new InvalidDataException("模型校验失败，已清除不完整的下载。请重试。");
+    }
+
+    public void CheckExisting(bool requireAll)
+    {
+        foreach (var file in Files) {
+            if (File.Exists(file.Target)) {
+                if (!file.Verified(file.Target))
+                    throw new InvalidDataException("已有文件校验不符，请先移走再重试。未覆盖 " + file.Name);
+            } else if (requireAll) throw new InvalidDataException("缺少 " + file.Name);
+        }
+    }
+
+    void Publish(string package, bool imported, CancellationToken cancel)
+    {
+        if (!Verified(package)) {
+            if (!imported) File.Delete(package);
+            throw new InvalidDataException(imported ? "本地组件包校验失败，请检查 " + Name : "下载校验失败，请重试。");
         }
         cancel.ThrowIfCancellationRequested();
-        File.Move(part, FilePath);
+        if (Raw && !imported) {
+            Directory.CreateDirectory(Path.GetDirectoryName(Files[0].Target));
+            File.Move(package, Files[0].Target);
+            return;
+        }
+        string temp = Directory.CreateDirectory(Path.Combine(Cache, Guid.NewGuid().ToString("N"))).FullName;
+        var staged = new Dictionary<Asset,string>();
+        try {
+            using (var stream = File.OpenRead(package))
+            using (var zip = Raw ? null : new ZipArchive(stream, ZipArchiveMode.Read)) {
+                foreach (var item in Files) {
+                    cancel.ThrowIfCancellationRequested();
+                    if (item.Verified(item.Target)) continue;
+                    string dest = Path.Combine(temp, staged.Count.ToString());
+                    staged.Add(item, dest);
+                    var entry = Raw ? null : zip.GetEntry(item.Name);
+                    if (!Raw && (entry == null || entry.Length != item.Size))
+                        throw new InvalidDataException("组件包文件不完整。" + item.Name);
+                    using (var input = Raw ? (Stream)stream : entry.Open())
+                    using (var output = new FileStream(dest, FileMode.CreateNew, FileAccess.Write))
+                        input.CopyTo(output);
+                    if (!item.Verified(dest)) throw new InvalidDataException("组件校验失败。" + item.Name);
+                }
+            }
+            cancel.ThrowIfCancellationRequested();
+            // Move the executable or main weight last. Existing installations are never overwritten.
+            foreach (var item in staged.Keys.OrderBy(x => x.Name.EndsWith(".exe") || x.Size > 30000000)) {
+                Directory.CreateDirectory(Path.GetDirectoryName(item.Target));
+                File.Move(staged[item], item.Target);
+            }
+            if (!imported) File.Delete(package);
+        } finally {
+            foreach (string path in staged.Values) File.Delete(path);
+            Directory.Delete(temp);
+        }
+    }
+
+    public async Task Install(HttpClient client, bool mirror, Action<long> progress, CancellationToken cancel)
+    {
+        Directory.CreateDirectory(Cache);
+        using (var guard = new FileStream(Path.Combine(Cache, "install.lock"), FileMode.OpenOrCreate,
+                                          FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) {
+            progress(-1);
+            await Task.Run(() => CheckExisting(false), cancel);
+            if (Installed) return;
+            bool imported = File.Exists(Target);
+            if (!imported) await Download(client, (mirror && Raw ? Mirror : GitHub) + Name, progress, cancel);
+            cancel.ThrowIfCancellationRequested();
+            progress(-1);
+            await Task.Run(() => Publish(imported ? Target : Part, imported, cancel), cancel);
+        }
     }
 }
 
 sealed class ModelDownload : Form
 {
-    readonly ComboBox source = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
-    readonly Label status = new Label { AutoSize = false };
+    static readonly string[] Names = { "语音转写", "发言人区分", "本地纪要引擎", "本地纪要模型" };
+    static readonly string[] Descriptions = {
+        "生成逐字稿和发言摘录", "为不同说话人添加编号", "运行本地模型 · llama.cpp", "提炼结论与行动项 · Qwen3 1.7B"
+    };
+    static readonly Color Ink = Color.FromArgb(24, 43, 67), Muted = Color.FromArgb(71, 91, 113),
+                          Accent = Color.FromArgb(0, 103, 102);
+    readonly ModelPack[] packs;
+    readonly CheckBox[] select = new CheckBox[4];
+    readonly Label[] states = new Label[4];
+    readonly CheckBox mirror = new CheckBox { Text = "Qwen 模型改用 Hugging Face 下载" };
     readonly ProgressBar bar = new ProgressBar { Maximum = 1000 };
-    readonly Button start = new Button();
-    readonly Button stop = new Button { Text = "关闭" };
+    readonly Label total, info;
+    readonly Button install = new Button { Text = "下载并安装", BackColor = Accent, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+    readonly Button verify = new Button { Text = "校验已安装" };
+    readonly Button close = new Button { Text = "关闭" };
+    bool refreshing;
     CancellationTokenSource active;
 
-    ModelDownload()
+    void Place(Control control, int x, int y, int width, int height)
     {
-        Text = "会议录音笔 · 本地纪要模型";
+        control.SetBounds(x, y, width, height);
+        Controls.Add(control);
+    }
+    Label Caption(string text, int x, int y, int w, int h)
+    {
+        var label = new Label { Text = text, ForeColor = Muted, TextAlign = ContentAlignment.MiddleLeft };
+        Place(label, x, y, w, h);
+        return label;
+    }
+    static string SizeText(long size)
+    {
+        return size >= 1000000000 ? (size / 1e9).ToString("0.00") + " GB" : (size / 1e6).ToString("0.#") + " MB";
+    }
+    public ModelDownload(ModelPack[] components, bool summary)
+    {
+        packs = components;
+        Text = "会议录音笔 · 模型下载管理器";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font = new Font("Microsoft YaHei UI", 10);
+        ForeColor = Ink;
         BackColor = Color.White;
-        ClientSize = new Size(520, 278);
+        ClientSize = new Size(700, 496);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterScreen;
         MaximizeBox = false;
-        var title = new Label { Text = "Qwen3 1.7B   ·   1.11 GB", Font = new Font(Font.FontFamily, 14, FontStyle.Bold) };
-        var help = new Label { Text = "下载后可在本机提炼结论和行动项。下载只获取模型，不发送会议资料。\n不下载也可以录音、转写和查看摘录。" };
-        var label = new Label { Text = "下载来源" };
-        title.SetBounds(22, 16, 476, 34);
-        help.SetBounds(24, 54, 475, 48);
-        label.SetBounds(24, 113, 84, 26);
-        source.SetBounds(110, 110, 388, 30);
-        source.Items.AddRange(new object[] { "GitHub Release", "Hugging Face · Unsloth" });
-        source.SelectedIndex = 0;
-        bar.SetBounds(24, 153, 474, 12);
-        status.SetBounds(23, 174, 474, 48);
-        start.SetBounds(258, 225, 122, 36);
-        stop.SetBounds(390, 225, 108, 36);
-        Controls.AddRange(new Control[] { title, help, label, source, bar, status, start, stop });
-        bool exists = File.Exists(SummaryModel.FilePath);
-        start.Text = exists ? "校验已有模型" : "下载模型";
-        source.Enabled = !exists;
-        status.Text = exists ? "已找到模型，可直接使用或校验文件。" : "保存到当前目录的 models 文件夹，支持断点续传。";
-        start.Click += Download;
-        stop.Click += delegate { if (active == null) Close(); else active.Cancel(); };
+
+        var title = Caption("选择本机功能", 24, 14, 310, 40);
+        title.Font = new Font(Font.FontFamily, 16, FontStyle.Bold);
+        title.ForeColor = Ink;
+        total = Caption("", 340, 15, 334, 40);
+        total.TextAlign = ContentAlignment.MiddleRight;
+        total.ForeColor = Accent;
+        Caption("录音、录屏和回放无需下载。安装组件只获取文件，不发送会议内容。", 25, 54, 655, 28);
+        for (int i = 0; i < packs.Length; i++) {
+            int row = i, y = 94 + i * 49;
+            Caption("", 25, y, 650, 1).BackColor = Color.FromArgb(222, 230, 237);
+            select[i] = new CheckBox { Text = Names[i] };
+            Place(select[i], 26, y + 5, 148, 38);
+            Caption(Descriptions[i], 180, y + 5, 265, 38);
+            Caption(SizeText(packs[i].Size), 452, y + 5, 98, 38);
+            states[i] = Caption("", 544, y + 5, 130, 38);
+            states[i].TextAlign = ContentAlignment.MiddleRight;
+            select[i].CheckedChanged += delegate { UpdateChoices(row); };
+        }
+        Caption("", 25, 290, 650, 1).BackColor = Color.FromArgb(222, 230, 237);
+        Place(mirror, 25, 300, 365, 34);
+        Caption("默认来源  GitHub Release", 409, 300, 265, 34).TextAlign = ContentAlignment.MiddleRight;
+        Place(bar, 25, 345, 649, 9);
+        info = Caption("自动勾选所需组件。支持暂停续传，也可将组件包放在程序旁边再安装。", 24, 361, 650, 57);
+        Place(verify, 24, 433, 130, 40);
+        Place(install, 392, 433, 156, 40);
+        Place(close, 560, 433, 114, 40);
+        install.Click += delegate { Run(false); };
+        verify.Click += delegate { Run(true); };
+        close.Click += delegate { if (active == null) Close(); else active.Cancel(); };
         FormClosing += delegate(object sender, FormClosingEventArgs e) {
-            if (active != null) { e.Cancel = true; active.Cancel(); }
+            if (active != null) { active.Cancel(); e.Cancel = true; }
         };
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
+        refreshing = true;
+        select[0].Checked = !packs[0].Installed;
+        if (summary) {
+            select[2].Checked = !packs[2].Installed;
+            select[3].Checked = !packs[3].Installed &&
+                !File.Exists(Path.Combine(Asset.Root, "models", "Qwen3-4B-Instruct-2507-Q4_K_M.gguf"));
+        }
+        refreshing = false;
+        UpdateChoices(-1);
     }
 
-    void ShowProgress(long n)
+    void UpdateChoices(int changed)
     {
-        bar.Value = n < 0 ? 1000 : (int)(1000 * n / SummaryModel.Size);
-        status.Text = n < 0 ? "正在校验 SHA-256…" :
-            string.Format("已下载 {0:N1} / 1,107.4 MB   ·   {1:P1}", n / 1000000.0, (double)n / SummaryModel.Size);
+        if (refreshing) return;
+        refreshing = true;
+        if (changed == 0 && !select[0].Checked)
+            select[1].Checked = select[3].Checked = false;
+        if (changed == 2 && !select[2].Checked) select[3].Checked = false;
+        if (select[3].Checked && !packs[2].Installed) select[2].Checked = true;
+        if ((select[1].Checked || select[3].Checked) && !packs[0].Installed) select[0].Checked = true;
+        long bytes = 0;
+        bool any = false;
+        for (int i = 0; i < packs.Length; i++) {
+            ModelPack pack = packs[i];
+            bool ready = pack.Installed, local = File.Exists(pack.Target);
+            if (ready) select[i].Checked = false;
+            select[i].Enabled = !ready && active == null;
+            states[i].ForeColor = ready ? Accent : Muted;
+            states[i].Text = ready ? "已安装" : local ? "本地安装包" : File.Exists(pack.Part) ? "可续传" :
+                pack.Files.Any(f => File.Exists(f.Target)) ? "未完整安装" : "未安装";
+            if (select[i].Checked) {
+                any = true;
+                if (!local) {
+                    long saved = File.Exists(pack.Part) ? new FileInfo(pack.Part).Length : 0;
+                    bytes += saved <= pack.Size ? pack.Size - saved : pack.Size;
+                }
+            }
+        }
+        total.Text = any ? "还需下载  " + SizeText(bytes) : "请勾选需要的组件";
+        if (packs.All(p => p.Installed)) total.Text = "全部组件已安装";
+        install.Enabled = any && active == null;
+        verify.Enabled = active == null && packs.Any(p => p.Files.Any(f => File.Exists(f.Target)));
+        mirror.Enabled = active == null && select[3].Checked && !File.Exists(packs[3].Target);
+        refreshing = false;
     }
 
-    async void Download(object sender, EventArgs e)
+    async void Run(bool checkOnly)
     {
         if (active != null) return;
-        start.Enabled = source.Enabled = false;
-        stop.Text = "暂停";
         active = new CancellationTokenSource();
+        close.Text = "暂停";
+        UpdateChoices(-1);
+        int row = 0;
         try {
             using (var client = new HttpClient()) {
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("MeetingAI-Model/1.0");
-                await SummaryModel.Install(client, source.SelectedIndex == 0 ? SummaryModel.GitHub :
-                                           SummaryModel.HuggingFace, ShowProgress, active.Token);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("MeetingAI-Models/1.0");
+                for (; row < packs.Length; row++) {
+                    active.Token.ThrowIfCancellationRequested();
+                    var pack = packs[row];
+                    if (checkOnly) {
+                        if (!pack.Files.Any(f => File.Exists(f.Target))) continue;
+                        info.Text = "正在校验 " + Names[row] + "…";
+                        await Task.Run(() => pack.CheckExisting(true), active.Token);
+                    } else {
+                        if (!select[row].Checked) continue;
+                        await pack.Install(client, mirror.Checked, n => {
+                            bar.Value = n < 0 ? 0 : (int)(n * 1000 / pack.Size);
+                            info.Text = Names[row] + (n < 0 ? " · 正在校验并安装…" :
+                                " · " + SizeText(n) + " / " + SizeText(pack.Size) + "    " + (n / (double)pack.Size).ToString("P1"));
+                        }, active.Token);
+                    }
+                    states[row].Text = "已校验";
+                    states[row].ForeColor = Accent;
+                }
             }
-            status.Text = "校验通过。下次选择“仅本机整理”即可生成纪要。\n已有录音可在“全部记录”中选择“重新整理”。";
-        } catch (Exception err) {
-            status.Text = active.IsCancellationRequested ? "下载已暂停。再次点击可继续。" :
-                err is InvalidDataException ? err.Message :
-                "未能完成下载。请检查网络、可用空间和写入权限，或切换下载来源。";
-            start.Enabled = true;
-            source.Enabled = !File.Exists(SummaryModel.FilePath);
-            start.Text = "重试";
+            bar.Value = 1000;
+            info.Text = checkOnly ? "已安装的组件全部通过 SHA-256 校验。" :
+                "所选组件已安装并通过校验。已有录音可在“全部记录”中重新整理。";
+        } catch (Exception error) {
+            info.Text = active.IsCancellationRequested ? "已暂停。重新选择组件后可继续下载。" :
+                error is InvalidDataException ? error.Message :
+                "未能完成操作。请检查网络、可用空间、目录权限或其他正在运行的下载管理器。";
         } finally {
-            stop.Text = "关闭";
+            close.Text = "关闭";
             active.Dispose();
             active = null;
+            UpdateChoices(-1);
         }
     }
 
     [STAThread]
     static int Main(string[] args)
     {
-        if (args.Length != 0) {
-            try { return args.Length == 1 && args[0] == "--check" && SummaryModel.Verified(SummaryModel.FilePath) ? 0 : 1; }
-            catch { return 1; }
+        bool check = args.Contains("--check");
+        try {
+            var packs = ModelPack.Load();
+            if (check) {
+                foreach (ModelPack pack in packs) pack.CheckExisting(true);
+                return 0;
+            }
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new ModelDownload(packs, args.Contains("--summary")));
+            return 0;
+        } catch (Exception e) {
+            if (!check) MessageBox.Show(e.Message, "无法打开模型下载管理器");
+            return 1;
         }
-        Application.EnableVisualStyles();
-        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-        Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new ModelDownload());
-        return 0;
     }
 }

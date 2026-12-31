@@ -16,13 +16,20 @@ namespace MeetingAI
         internal static readonly string Root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".."));
         internal static string Library = Path.Combine(Root, "录音记录");
         internal static readonly string Preferences = Path.Combine(Root, "devices.txt");
-        internal static readonly string ModelDownloader = Path.Combine(Root, "下载本地纪要模型.exe");
+        internal static readonly string ModelDownloader = Path.Combine(Root, "模型下载管理器.exe");
+        internal static bool HasAsr {
+            get { return File.Exists(Path.Combine(Root,"models","model.int8.onnx")) &&
+                         File.Exists(Path.Combine(Root,"models","tokens.txt")) &&
+                         File.Exists(Path.Combine(Root,"models","silero_vad.onnx")); }
+        }
         internal static bool HasLocalModel {
-            get { return File.Exists(Path.Combine(Root,"models","Qwen3-1.7B-Q4_K_M.gguf")) ||
-                         File.Exists(Path.Combine(Root,"models","Qwen3-4B-Instruct-2507-Q4_K_M.gguf")); }
+            get { return File.Exists(Path.Combine(Root,"llama","llama-completion.exe")) &&
+                         (File.Exists(Path.Combine(Root,"models","Qwen3-1.7B-Q4_K_M.gguf")) ||
+                          File.Exists(Path.Combine(Root,"models","Qwen3-4B-Instruct-2507-Q4_K_M.gguf"))); }
         }
         internal static string LocalLabel {
-            get { return HasLocalModel ? "仅本机整理 · 不发送会议内容" : "仅本机整理 · 转写与摘录，不上传"; }
+            get { return !HasAsr ? "仅本机整理 · 仅保存录音和录像，不上传" :
+                HasLocalModel ? "仅本机整理 · 不发送会议内容" : "仅本机整理 · 转写与摘录，不上传"; }
         }
         internal readonly string Folder;
         internal readonly string WorkFolder;
@@ -313,7 +320,8 @@ namespace MeetingAI
             }catch(IOException){}catch(UnauthorizedAccessException){}
             if(title=="" || title=="会议纪要" || title=="会议发言摘录"){
                 string state=State;
-                if(!report)title=state=="audio_waiting" || state=="agent_waiting"?"待整理":state.EndsWith("failed")?"整理失败":
+                if(state=="recorded")title="录音回放";
+                else if(!report)title=state=="audio_waiting" || state=="agent_waiting"?"待整理":state.EndsWith("failed")?"整理失败":
                     Processing?"整理中":Has(Note)?"会议纪要":"尚无纪要";
                 else if(title=="")title=state=="fallback"?"会议发言摘录":"会议纪要";
                 string mode=Read("audio-mode.txt");
@@ -424,6 +432,7 @@ namespace MeetingAI
             string issue = Has("warning.txt") ? "录音中断 · " : Has("audio-warning.txt") ? "会议声中断 · " : Has("screen-warning.txt") ? "录屏异常 · " :
                 Read("mic-warning.txt")!="" ? "麦克风曾暂停 · " : Read("media-warning.txt")!="" ? "回放异常 · " : "";
             if (state == "media") return IsRoom && !HasRoomVideo?"正在合成现场录音…":"正在合成录音与录像…";
+            if (state == "recorded") return issue+"录音已保存 · "+(HasAsr?"可重新整理":"可下载语音转写模型");
             if (state == "frames") return "正在从录屏中筛选关键画面…";
             if (state == "audio_failed") return issue+"原音整理未完成 · 请查看本场记录";
             if (state == "audio_waiting") return issue+"录音已保存 · 等待手动整理";

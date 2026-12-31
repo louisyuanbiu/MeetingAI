@@ -15,6 +15,7 @@ from model_paths import native_path
 
 RATE = 16_000
 MODELS = Path(__file__).resolve().parents[1] / "models"
+ASR_FILES = ("model.int8.onnx", "tokens.txt", "silero_vad.onnx")
 LABELS = {"out": "会议声", "mic": "我", "room": "现场发言"}
 
 
@@ -154,6 +155,10 @@ class Track:
             try:
                 from speakers import Diarizer
                 self.diarizer = Diarizer(MODELS)
+            except FileNotFoundError:
+                # Speaker separation is optional. The primary transcript still
+                # distinguishes microphone, room and meeting audio.
+                pass
             except Exception:
                 self.speaker_warning = f"说话人模型未能载入，已保留未区分发言人的{LABELS[source]}。"
 
@@ -447,7 +452,7 @@ def run(folder, follow):
     audio = folder / "audio"
     if not audio.is_dir():
         raise FileNotFoundError("找不到录音目录 audio")
-    for name in ("model.int8.onnx", "tokens.txt", "silero_vad.onnx"):
+    for name in ASR_FILES:
         if not (MODELS / name).is_file():
             raise FileNotFoundError(f"缺少本地模型文件 {name}")
     config = sherpa_onnx.VadModelConfig()

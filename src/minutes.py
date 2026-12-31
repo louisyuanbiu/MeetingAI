@@ -124,9 +124,9 @@ class MissingModel(RuntimeError):
 
 def infer(folder, prompt):
     if not MODEL.is_file():
-        raise MissingModel("未安装本地纪要模型，可运行“下载本地纪要模型.exe”")
+        raise MissingModel("未安装本地纪要模型，可运行“模型下载管理器.exe”")
     if not EXE.is_file():
-        raise RuntimeError("缺少本地纪要运行程序 llama-completion.exe")
+        raise RuntimeError("缺少本地纪要运行程序，可运行“模型下载管理器.exe”")
     # Pass text via a temporary file inside the session, not the process
     # command line. The child reads no stdin and never starts a server.
     with tempfile.TemporaryDirectory(dir=folder, prefix=".summary-") as tmp:
@@ -318,10 +318,13 @@ def run(folder):
             reason = " ".join(str(exc).split())[:80] or "本地模型未能完成整理"
         preserve = result.is_file() and result.stat().st_size > 0
         if isinstance(exc, MissingModel):
-            # Only a previous excerpt may be refreshed without a model. An
-            # unmarked document or a stand-alone HTML report might be an original.
-            preserve = (preserve or file_at(folder, "会议纪要.html").is_file()) and (
-                read(folder, "summary-source.txt") != "extract")
+            # A player-only page has no minutes yet. Never replace an unmarked
+            # document or real minutes with a draft after an unsuccessful retry.
+            source = read(folder, "summary-source.txt")
+            if not preserve and source != "recorded":
+                preserve = file_at(folder, "会议纪要.html").is_file()
+            if source == "extract":
+                preserve = False
         if preserve:
             write(status, "保留原纪要 · " + reason)
         else:

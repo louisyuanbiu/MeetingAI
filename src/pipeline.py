@@ -9,7 +9,7 @@ import tempfile
 import time
 import traceback
 
-from transcribe import write
+from transcribe import ASR_FILES, write
 from session_layout import file_at, session_name, video_allowed, work_dir
 from library_index import refresh as refresh_index
 from summary_agents import MODE_MAP, NAMES
@@ -17,9 +17,31 @@ from summary_agents import MODE_MAP, NAMES
 
 ROOT = Path(__file__).resolve().parents[1]
 CREATE = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
+NO_ASR = object()
+
+
+def record_only(session, follow):
+    """Wait for the recorder to commit its final tracks before exporting them."""
+    write(session / 'asr.txt', '正在录音 · 未安装语音转写模型' if follow else '未安装语音转写模型')
+    last = time.monotonic()
+    index = 0
+    while follow and not (session / 'STOP').is_file():
+        # As in transcribe._transcribe, an interrupted recorder must not keep
+        # the session lock forever. A normal capture commits every 30 seconds.
+        if (session / 'audio' / f'{index:06d}.ready').is_file():
+            index += 1
+            last = time.monotonic()
+            continue
+        if time.monotonic() - last > 240:
+            return 1
+        time.sleep(.4)
+    write(session / 'asr.txt', '未安装语音转写模型 · 录音已保存在本机')
+    return NO_ASR
 
 
 def run_worker(name, session, *args):
+    if name == 'transcribe.py' and not all((ROOT / 'models' / f).is_file() for f in ASR_FILES):
+        return record_only(session, '--follow' in args)
     script = ROOT / 'src' / name
     cmd = [sys.executable, '-I', '-X', 'utf8', str(script), str(session), *args]
     with (session / 'worker.log').open('ab') as log:
@@ -127,6 +149,31 @@ def export_media(folder):
 
 
 VOICE_MODES = ("audio", "combined")
+
+
+def finish_recording(folder):
+    """Keep the original media for a future explicit re-transcription."""
+    import learning
+    from report import render_recording
+
+    # Never leave an unused one-shot upload grant for a future retry.
+    for name in ('AUTO_AGENT', 'AUTO_AUDIO'):
+        if learning.regular(folder / name):
+            (folder / name).unlink()
+    # Transcript-only Codex modes use the mode file itself as consent. A
+    # later ASR retry must not inherit an unfulfilled online request.
+    mode = read(folder, 'summary-mode.txt')
+    if mode in ('codex', 'visual') or mode in MODE_MAP:
+        write(folder / 'summary-mode.txt', 'local')
+    write(folder / 'state.txt', 'media')
+    export_media(folder)
+    if not (file_at(folder, '会议纪要.html').exists() or (folder / '会议纪要.md').exists()):
+        render_recording(folder)
+        write(folder / 'summary-source.txt', 'recorded')
+        write(folder / 'minutes.txt', '录音已保存 · 安装语音转写模型后可重新整理')
+    write(folder / 'state.txt', 'recorded')
+    refresh_index(folder, ROOT)
+    return 0
 
 
 def show_report(folder):
@@ -348,6 +395,12 @@ def process(folder, follow, open_final=False, live_requested=False):
                         task.result()
                     except Exception:
                         live.hold("实时整理中断。录音保存在本机，请手动整理。")
+            if result is NO_ASR:
+                # Only an explicitly selected original-audio mode can proceed
+                # without a transcript. finish_audio validates its one-shot grant.
+                if follow and requested in VOICE_MODES and read(folder, 'summary-mode.txt') == requested:
+                    return finish_audio(folder, False, open_final, live)
+                return finish_recording(folder)
             if requested in MODE_MAP:
                 return finish_agent(folder, requested, result == 0, follow, open_final)
             if follow and not (folder / 'STOP').exists():

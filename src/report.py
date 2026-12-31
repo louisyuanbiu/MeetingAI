@@ -21,10 +21,11 @@ CLOCK = r'\d{2,4}:[0-5]\d:[0-5]\d'
 SPEAKER = r"(我|会议声|现场发言|发言人[1-9][0-9]*)"
 LINE = re.compile(rf"^- \[({CLOCK})\] (\*\*)?{SPEAKER}(?(2)\*\*)\s+(.+)$")
 BULLET = re.compile(rf"^- \[({CLOCK})\]\s*(.*)$")
-MODE = {"codex": "Codex 在线整理", "local": "本机模型整理", "extract": "逐字摘录",
+MODE = {"codex": "Codex 在线整理", "local": "本机模型整理", "extract": "逐字摘录", "recorded": "未转写",
         "audio": "Codex 原音整理", **{key: f"{label} 在线整理" for key, label in AGENT_NAMES.items()}}
 ONLINE_MODES = frozenset(("codex", "audio", *AGENT_NAMES))
-WARNINGS = ("warning.txt", "audio-warning.txt", "mic-warning.txt", "screen-warning.txt", "media-warning.txt", "summary-warning.txt", "visual-warning.txt")
+CAPTURE_WARNINGS = ("warning.txt", "audio-warning.txt", "mic-warning.txt", "screen-warning.txt", "media-warning.txt")
+WARNINGS = CAPTURE_WARNINGS + ("summary-warning.txt", "visual-warning.txt")
 MEDIA = (("video", "会议录像.mp4", "录像"), ("audio", "会议录音.m4a", "录音"))
 ICONS = {
     "date": "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2z M3 10h18M8 3v4M16 3v4",
@@ -542,6 +543,30 @@ def learning_status(result):
     return f'<div class="review-status"><strong>本机词库</strong><span>{h(msg)}</span></div>'
 
 
+def render_recording(folder: Path) -> Path:
+    """Publish playback without implying the meeting was transcribed or summarized."""
+    folder = work_dir(folder)
+    player = media(folder)
+    alert = "".join(f"<p>{h(msg)}</p>" for name in CAPTURE_WARNINGS if (msg := read(folder, name)))
+    if alert:
+        alert = f'<div class="notice">{alert}</div>'
+    title = "会议回放"
+    body = f"""<header><div class="wrap">
+<div class="brand"><div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>会议录音笔</div>
+</div></header>
+<main class="wrap"><article id="source">
+{metadata(folder, "", "recorded", {})}
+<h1>{title}</h1>
+{alert}
+{player}
+<p class="overview">需要逐字稿时，请运行“模型下载管理器.exe”安装语音转写模型，再从“全部记录”选择本场，点击“重新整理”。</p>
+<p class="note">请保留本场的原始录音，重新整理时需要使用这些文件。</p>
+</article></main>"""
+    style = CSS + "\nmain.wrap{display:block;max-width:860px}#source video{max-height:58vh}"
+    script = "'use strict';\ndocument.documentElement.classList.add('js');\n" + PLAYER_SCRIPT
+    return _write_page(folder, None, title, body, style, script, player, {})
+
+
 def render(folder: Path, data: dict | None, mode: str, *, learning=None, output_dir=None) -> Path:
     """Write a self-contained report. Local audio/video use fixed, relative filenames."""
     folder = work_dir(folder)
@@ -607,12 +632,6 @@ def render(folder: Path, data: dict | None, mode: str, *, learning=None, output_
     if mode == "audio":
         style += audio_style.CSS
         script += audio_style.SCRIPT
-    if player:
-        script += "\n" + Path(__file__).with_name("playback_seek.js").read_text(encoding="utf-8-sig")
-    policy = (f"default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; "
-              f"script-src '{digest(script)}'; style-src '{digest(style)}'; media-src 'self' file:; connect-src 'none'")
-    if pictures:
-        policy += "; img-src data:"
     basis = "自动转写和所选画面" if pictures else "自动转写"
     meta = metadata(folder, raw, mode, pictures)
     sources = transcript(turns, player, review, drawer=mode == "audio")
@@ -645,6 +664,17 @@ def render(folder: Path, data: dict | None, mode: str, *, learning=None, output_
 {sources}
 </main>
 {lightbox() if pictures else ''}"""
+    return _write_page(folder, output_dir, title, body, style, script, player, pictures)
+
+
+def _write_page(folder, output_dir, title, body, style, script, player, pictures):
+    output = folder if output_dir is None else Path(output_dir)
+    if player:
+        script += "\n" + Path(__file__).with_name("playback_seek.js").read_text(encoding="utf-8-sig")
+    policy = (f"default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; "
+              f"script-src '{digest(script)}'; style-src '{digest(style)}'; media-src 'self' file:; connect-src 'none'")
+    if pictures:
+        policy += "; img-src data:"
     html = f"""<!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
@@ -841,7 +871,7 @@ REVIEW_CSS = """
 }
 """
 
-SCRIPT = """
+TRANSCRIPT_SCRIPT = """
 'use strict';
 document.documentElement.classList.add('js');
 const id = key => document.getElementById(key);
@@ -902,11 +932,14 @@ function sync(player) {
     }
     select(lo-1, false);
 }
+"""
+
+PLAYER_SCRIPT = """
 const players = Array.from(document.querySelectorAll('audio,video'));
 let player = players[0];
 const switches = Array.from(document.querySelectorAll('[data-media]'));
 function message(text) {
-    const box = id('media-msg');
+    const box = document.getElementById('media-msg');
     if (box) { box.textContent = text; box.hidden = !text; }
 }
 function switchTo(next) {
@@ -940,7 +973,6 @@ function playAt(sec, play) {
     });
 }
 for (const p of players) {
-    p.addEventListener('timeupdate', () => sync(p));
     p.addEventListener('error', () => onError(p));
     p.addEventListener('playing', () => { if (p===player) message(''); });
 }
@@ -951,6 +983,10 @@ for (const b of switches) b.addEventListener('click', () => {
     const t = player.currentTime, play = !player.paused;
     switchTo(next); playAt(t, play);
 });
+"""
+
+SCRIPT = TRANSCRIPT_SCRIPT + PLAYER_SCRIPT + """
+for (const p of players) p.addEventListener('timeupdate', () => sync(p));
 document.addEventListener('click', e => {
     const nav = e.target.closest('.jump-source');
     if (nav) {

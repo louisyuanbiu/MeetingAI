@@ -20,11 +20,11 @@ class Evidence:
 
 class Diarizer:
     def __init__(self, models):
-        import onnxruntime as ort
         segment = models / "sherpa-onnx-pyannote-segmentation-3-0" / "model.onnx"
         speaker = models / "3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx"
         if not segment.is_file() or not speaker.is_file():
             raise FileNotFoundError("缺少本地说话人模型")
+        import onnxruntime as ort
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = opts.inter_op_num_threads = 1
         self.model = ort.InferenceSession(str(segment), opts, providers=["CPUExecutionProvider"])

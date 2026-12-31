@@ -1,8 +1,28 @@
-# 从源码安装 MeetingAI
+# 安装与测试 MeetingAI
 
-只想使用程序时，下载 [Windows x64 轻量免安装版（约 357 MB）](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.1/MeetingAI-Lite-Windows-x64.zip)，完整解压后打开根目录的 `MeetingAI.exe`。轻量版可以跳过第 1、2 步。若系统提示缺少 MSVCP140 等组件，请检查 [Microsoft Visual C++ x64 运行库](https://aka.ms/vc14/vc_redist.x64.exe)。
+## Windows 免安装版
 
-首次启动不会自动下载摘要模型。未安装模型时，**仅本机整理** 会保留逐字稿和摘录。要在本机生成摘要和行动项，可双击根目录的 `下载本地纪要模型.exe`，点击 **下载模型**。工具会校验 SHA-256 并保存到 `models\Qwen3-1.7B-Q4_K_M.gguf`。也可从 [v1.0.1 发布页](https://github.com/louisyuanbiu/MeetingAI/releases/tag/v1.0.1) 单独下载同名文件，核对 `SHA256SUMS.txt` 后放入 `models\`。若只使用在线助手，安装并登录相应的助手即可。
+1. 下载 [MeetingAI-Mini-Windows-x64.zip（约 56.5 MB）](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/MeetingAI-Mini-Windows-x64.zip)。在 Windows 11 x64 上选择 **全部解压**，将整个 `MeetingAI` 文件夹保存在可写的本地目录。
+2. 双击根目录的 `MeetingAI.exe`。主包内置 Python 和 FFmpeg，可以录音、录屏、保存和回放。主包不含模型和 llama.cpp，首次启动不会自动联网下载。
+3. 需要逐字稿或本机摘要时，双击根目录的 `模型下载管理器.exe`，或从右上角的整理菜单打开 **模型下载管理器**。选中所需组件，点击 **下载并安装**。下载可以暂停后续传。点击 **校验已安装** 可检查已有文件。
+4. 安装语音转写后，打开 **全部记录**，选择之前录好的会议并点击 **重新整理**。请保留整场会议目录和隐藏的 `会议数据` 子目录。
+
+只需要录音或回放时，可以跳过第 3、4 步。若系统提示缺少 MSVCP140 等组件，请检查 [Microsoft Visual C++ x64 运行库](https://aka.ms/vc14/vc_redist.x64.exe)。内置阅读页需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
+
+### 离线安装组件
+
+在能联网的电脑上从 [v1.0.2 发布页](https://github.com/louisyuanbiu/MeetingAI/releases/tag/v1.0.2) 下载所需附件，按 `SHA256SUMS.txt` 核对 SHA-256。**主包要完整解压，组件 ZIP 保持原样**。将组件文件原名复制到 `MeetingAI.exe` 同一目录，再用管理器勾选组件并点击 **下载并安装**。管理器优先校验并安装本地文件。
+
+| 组件 | 发布附件 | 大小 | 用途 |
+| --- | --- | --- | --- |
+| 语音转写 | [MeetingAI-ASR.zip](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/MeetingAI-ASR.zip) | 约 240 MB | 生成逐字稿和摘录 |
+| 发言人区分 | [MeetingAI-Speakers.zip](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/MeetingAI-Speakers.zip) | 约 45 MB | 在转写基础上标注发言人 |
+| 本地纪要引擎 | [MeetingAI-llama.zip](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/MeetingAI-llama.zip) | 约 15 MB | 运行本机纪要模型 |
+| 本地纪要模型 | [Qwen3-1.7B-Q4_K_M.gguf](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/Qwen3-1.7B-Q4_K_M.gguf) | 约 1.11 GB | 提炼结论和行动项 |
+
+语音转写是发言人区分和本机纪要的基础。勾选 **本地纪要模型** 时，管理器会自动勾选 **语音转写** 和 **本地纪要引擎**。完全离线时请备齐这三个文件。使用在线助手无需本机推理引擎和纪要模型，基于逐字稿的整理方式仍需语音转写。
+
+## 从源码安装
 
 下列步骤适用于 Windows 11 x64。将仓库克隆到当前用户可写的目录。录音、词库、模型和程序设置都保存在项目目录下，建议避开自动同步到公共网盘的文件夹。
 
@@ -42,11 +62,11 @@
 
 ## 3. 按需添加功能
 
-轻量版自带发言人模型和 llama.cpp，GGUF 摘要模型单独提供。从源码构建并需要本机摘要时，请先解压 [llama.cpp b13710 Windows x64 CPU 版](https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-win-cpu-x64.zip)，让 `llama\llama-completion.exe` 与配套 DLL 位于同一目录，再选择下表中的摘要模型。若同时放入两个模型，程序会优先使用 4B。
+从源码构建并需要本机摘要时，请先解压 [llama.cpp b13710 Windows x64 CPU 版](https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-win-cpu-x64.zip)，让 `llama\llama-completion.exe` 与配套 DLL 位于同一目录，再选择下表中的摘要模型。若同时放入两个模型，程序会优先使用 4B。
 
 | 功能 | 下载和放置方式 |
 | --- | --- |
-| 本机摘要与行动项（1.7B） | 将 [Qwen3-1.7B Q4_K_M](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.1/Qwen3-1.7B-Q4_K_M.gguf) 保存为 `models\Qwen3-1.7B-Q4_K_M.gguf`。此模型来自 [Unsloth](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/tree/d7f544eead698dbd1f15126ef60b45a1e1933222)。行动项直接引用发言，点击时间可核对原音。 |
+| 本机摘要与行动项（1.7B） | 将 [Qwen3-1.7B Q4_K_M](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/Qwen3-1.7B-Q4_K_M.gguf) 保存为 `models\Qwen3-1.7B-Q4_K_M.gguf`。此模型来自 [Unsloth](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/tree/d7f544eead698dbd1f15126ef60b45a1e1933222)。行动项直接引用发言，点击时间可核对原音。 |
 | 本机摘要与行动项（4B） | 将 [Qwen3-4B-Instruct-2507 Q4_K_M](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/blob/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf) 保存为 `models\Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。 |
 | 第二次听写和术语复核 | 从 [Whisper Turbo](https://huggingface.co/csukuangfj/sherpa-onnx-whisper-turbo/tree/main) 下载 `turbo-encoder.int8.onnx`、`turbo-decoder.int8.onnx` 和 `turbo-tokens.txt`，放入 `models\sherpa-onnx-whisper-turbo\`。 |
 | 区分发言人 | 从 [sherpa-onnx 说话人示例](https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/models.html) 获取分割和声纹模型。检查 `models\sherpa-onnx-pyannote-segmentation-3-0\model.onnx` 和 `models\3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx` 是否存在。 |
@@ -91,4 +111,8 @@
 .\tools\package-portable.ps1 -Output .\dist -MediaDir .\out -LlamaZip .\packages\llama.zip
 ~~~
 
-脚本校验转写模型、发言人模型和推理工具，从已构建的干净运行环境取文件，使用通用词库模板。发布前请在独立目录解压验证 `MeetingAI-Lite-Windows-x64.zip`，确认其中不含 GGUF 文件。将 `Qwen3-1.7B-Q4_K_M.gguf` 作为独立附件，与轻量版 ZIP、对应 FFmpeg 源码包及 `SHA256SUMS.txt` 放入同一 Release。检查校验清单是否包含三个附件的 SHA-256。
+脚本默认生成主包 `MeetingAI-Mini-Windows-x64.zip`、三个组件包 `MeetingAI-ASR.zip`、`MeetingAI-Speakers.zip`、`MeetingAI-llama.zip`，以及 `FFmpeg-source.tar.xz` 和 `SHA256SUMS.txt`。校验清单还包含单独发布的 `Qwen3-1.7B-Q4_K_M.gguf`。发布时将这七个附件放在同一个 Release 中。
+
+需要在 GitHub Actions 组装模型组件时，可给打包命令追加 `-StageDir .\stage`，保留 `MeetingAI-ASR-base.zip` 和 `MeetingAI-Speakers-base.zip`。将两个小包上传到草稿 Release，运行[组件打包工作流](.github/workflows/assemble-portable.yml)，传入草稿 ID，以及本机完整 ASR 和 Speakers ZIP 的 SHA-256。工作流校验并上传完整组件和独立 GGUF。发布前移除两个中间包，核对所有附件与清单。
+
+在独立目录完整解压主包，确认不含模型和 llama.cpp。先验证录制与回放，再通过管理器安装组件，验证逐字稿、发言人区分和本机纪要。分享时使用原始 ZIP，避免将测试录音或个人设置打包。

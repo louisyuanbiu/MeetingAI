@@ -15,9 +15,7 @@ static class PortableLauncher
         {
             string exe = Path.Combine(root, @"bin\MeetingAI.exe");
             foreach (string file in new[] { @"bin\MeetingAI.exe", @"bin\ffmpeg.exe",
-                                           @"runtime\python.exe", @"src\pipeline.py",
-                                           @"models\model.int8.onnx", @"models\tokens.txt",
-                                           @"models\silero_vad.onnx" })
+                                           @"runtime\python.exe", @"src\pipeline.py" })
                 if (!File.Exists(Path.Combine(root, file)))
                     throw new FileNotFoundException("缺少文件 " + file + "。请先完整解压 ZIP，再启动录音笔。");
 

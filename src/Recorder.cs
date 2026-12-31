@@ -158,7 +158,7 @@ namespace MeetingAI
             pulse.Tick+=Tick;
             pulse.Start();
             Activated+=delegate {
-                if(recorder==null) { RefreshDevices(); ReloadRecent(); }
+                if(recorder==null) { ModeHint(); RefreshDevices(); ReloadRecent(); Invalidate(true); }
             };
             FormClosing+=ClosingWindow;
         }
@@ -203,7 +203,9 @@ namespace MeetingAI
         }
         void ModeHint()
         {
-            hints.SetToolTip(modePicker,Session.IsAgent(CurrentMode)?Session.AgentHint(CurrentMode):
+            hints.SetToolTip(modePicker,!LiveMode && !Session.HasAsr?
+                "可直接录音和录屏。需要逐字稿时，选择“模型下载管理器…”下载语音转写模型。":
+                Session.IsAgent(CurrentMode)?Session.AgentHint(CurrentMode):
                 "选择纪要整理方式。WorkBuddy 和 Claude Code 需先登录对应的命令行工具。");
         }
         internal static ProcessStartInfo SetupCommand(string id)
@@ -227,7 +229,9 @@ namespace MeetingAI
         {
             var menu=new ContextMenuStrip{Font=new Font("Microsoft YaHei UI",10),ShowItemToolTips=true};
             string selected=Room && !RoomVideo && preferenceMode!="combined"?CurrentMode:preferenceMode;
+            bool asr=Session.HasAsr;
             Action<string,string> add=(mode,title)=>{
+                if(!asr && mode!="audio" && mode!="combined" && mode!="local")title+="（需转写模型）";
                 var item=new ToolStripMenuItem(title,null,delegate {
                     if(recorder!=null || switching)return;
                     preferenceMode=mode;
@@ -255,15 +259,8 @@ namespace MeetingAI
             }
             menu.Items.Add(new ToolStripSeparator());
             add("local",Session.LocalLabel);
-            if(!Session.HasLocalModel && File.Exists(Session.ModelDownloader)){
-                menu.Items.Add("下载本地纪要模型…",null,delegate{
-                    try{
-                        using(Process.Start(new ProcessStartInfo(Session.ModelDownloader){
-                            WorkingDirectory=Session.Root,UseShellExecute=false})){}
-                    }catch(Exception ex){Problem("无法启动模型下载工具。\n"+ex.Message);}
-                });
-            }
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(ModelManager.MenuItem(this));
             var setup=new ToolStripMenuItem("助手检测与登录…"){
                 ToolTipText="发送不含会议内容的固定测试，不更改本机整理方式。"};
             foreach(string name in new[]{"workbuddy","claude"}){
@@ -622,6 +619,7 @@ namespace MeetingAI
         {
             if(target==null)return "";
             if(target.Processing)return "查看进度";
+            if(target.State=="recorded")return "查看回放";
             if(target.AwaitingClick && target.HasOriginalAudio)return "开始整理";
             if(target.State=="agent_waiting")return "查看原因";
             if(target.Has(Session.Html) ||
@@ -644,7 +642,8 @@ namespace MeetingAI
                 hint="确认后将本场原音"+(pictures?"和关键截图":"")+"发给 Codex 整理。";
             }
             hints.SetToolTip(recent,hint);
-            recentScope=latest==null || (!latest.AutoAudio && !latest.AutoAgent)?"":
+            recentScope=action=="查看回放"?"录音已保存在本机，可从“查看回放”重新整理":
+                latest==null || (!latest.AutoAudio && !latest.AutoAgent)?"":
                 action=="开始整理"?"本场录音已保存，联网后点下方“开始整理”":
                 action=="查看纪要"?"点下方“查看纪要”回顾本场会议":
                 action=="查看进度"?"正在整理，可点下方“查看进度”":"点下方“查看原因”了解处理结果";
@@ -1104,7 +1103,8 @@ namespace MeetingAI
             }
             if(recorder!=null) {
                 if(e.CloseReason==CloseReason.UserClosing &&
-                   MessageBox.Show(this,"正在记录。结束并"+(LiveMode && current.Read("live-state.txt")=="manual" && !current.Has("LIVE_RESUME")?
+                   MessageBox.Show(this,"正在记录。结束并"+(!LiveMode && !Session.HasAsr?"保存本场录制":
+                       LiveMode && current.Read("live-state.txt")=="manual" && !current.Has("LIVE_RESUME")?
                        "保存录音，等待手动整理":online?"将"+OnlineContent+"发送给 "+Assistant+" 整理":"在本机整理纪要")+"吗？","会议录音笔",
                        MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) {
                     e.Cancel=true;
@@ -1162,10 +1162,14 @@ namespace MeetingAI
             Art.Dot(g,signal,start,88,4);
             Art.Label(g,phase,14,signal,start+10,72,150,32,true);
             Art.Label(g,duration,54,Art.Ink,0,98,W,66,true,true,"Consolas");
-            string scope=CurrentMode=="combined" && Room?"Codex 在线时实时发送现场原音和筛选出的"+PictureScope+"截图":
+            bool recordingOnly=!LiveMode && !Session.HasAsr;
+            string scope=recordingOnly?(active?"录制保存在本机 · 会后可下载转写模型再整理":
+                    "可直接录制 · 需要转写时，从右上角下载语音模型"):
+                CurrentMode=="combined" && Room?"Codex 在线时实时发送现场原音和筛选出的"+PictureScope+"截图":
                 CurrentMode=="combined"?"Codex 在线时实时发送"+(IsApp?"原音":"全部声音")+"和"+PictureScope+"截图，按变化筛选，整场不限张数":
                 CurrentMode=="audio"?"Codex 在线时实时发送"+OnlineContent+"，离线时等你手动开始":
-                online?"结束后将"+OnlineContent+"发送给 "+Assistant:"本机录制、转写和整理 · 不上传会议内容";
+                online?"结束后将"+OnlineContent+"发送给 "+Assistant:Session.HasLocalModel?
+                    "本机录制、转写和整理 · 不上传会议内容":"本机转写和摘录 · 需要摘要时，从右上角下载纪要模型";
             if(active && livePanel!=null && livePanel.WaitingForResume)
                 scope="已暂停在线整理，录音继续保存在本机";
             if(!active && finished && recentScope!="")scope=recentScope;
@@ -1174,7 +1178,7 @@ namespace MeetingAI
                 RoomVideo?(active?"可最小化录音笔。":"请先取得参会人同意。")+PictureScope+"上的其他窗口和通知也会录入。":
                 Room?(active?"点击麦克风可暂停或恢复现场录音。":"请先取得参会人同意，将麦克风放在大家中间。"):
                 WindowOnly?(active?"可切换到其他应用，请勿最小化会议窗口。":"请先取得参会人同意。可切换应用，请勿最小化会议窗口。"):
-                active?"可最小化录音笔，结束后自动生成 HTML 纪要。":"请先取得参会人同意，"+(screenChoice=="off"?"本次仅录制声音。":"录屏包含所选屏幕的全部内容。");
+                active?"可最小化录音笔，结束后可从“全部记录”查看回放。":"请先取得参会人同意，"+(screenChoice=="off"?"本次仅录制声音。":"录屏包含所选屏幕的全部内容。");
             bool warn=currentNotice!="";
             Art.Label(g,warn?currentNotice:line,12.5f,warn?Art.Coral:Art.Muted,8,462,W-16,22,warn,true);
             string micNote=RoomVideo?(active && recorder.MicHeld?"现场收音已暂停。点麦克风可恢复。":"会议静音时仍录现场声音。录制中点麦克风可暂停。"):
@@ -1278,7 +1282,7 @@ namespace MeetingAI
         {
             Art.Box(g,Art.White,1,1,404,63,13,hover?Art.Teal:Art.Line);
             if(latest==null) {
-                Art.Label(g,"结束记录后，点这里查看纪要和逐字稿",13,Art.Muted,8,0,390,63,false,true);
+                Art.Label(g,"结束记录后，点这里查看回放和整理结果",13,Art.Muted,8,0,390,63,false,true);
                 return;
             }
             Art.Label(g,recentLabel,13.5f,Art.Ink,15,8,284,23,true);

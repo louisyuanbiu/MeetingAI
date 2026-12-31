@@ -8,6 +8,32 @@ using System.Windows.Forms;
 
 namespace MeetingAI
 {
+    // Only an explicit menu action opens the manager. It receives a tab name,
+    // never a meeting directory or permission to download or send anything.
+    static class ModelManager
+    {
+        internal static ProcessStartInfo Command(bool summary)
+        {
+            return new ProcessStartInfo(Session.ModelDownloader,summary?"--summary":"--asr"){
+                WorkingDirectory=Session.Root,UseShellExecute=false};
+        }
+        internal static void Open(Form owner,bool summary)
+        {
+            try {
+                if(!File.Exists(Session.ModelDownloader))
+                    throw new FileNotFoundException("未找到模型下载管理器.exe。请完整解压便携版，或按安装说明手动准备模型。");
+                using(var process=Process.Start(Command(summary)))
+                    if(process==null)throw new InvalidOperationException("无法启动模型下载管理器。");
+            }catch(Exception ex){MessageBox.Show(owner,ex.Message,"模型下载管理器",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+        }
+        internal static ToolStripMenuItem MenuItem(Form owner)
+        {
+            return new ToolStripMenuItem("模型下载管理器…",null,delegate{
+                Open(owner,Session.HasAsr && !Session.HasLocalModel);
+            }){ToolTipText="按需下载语音转写或本地纪要模型。不会自动下载或重新整理会议。"};
+        }
+    }
+
     // The library and individual reports share the same in-app reading surface.
     sealed class Reader : Form
     {
@@ -311,12 +337,14 @@ namespace MeetingAI
             if(CanTranscribe(target)){
                 if(menu.Items.Count>0)menu.Items.Add(new ToolStripSeparator());
                 bool screen=CanUseImages(target);
+                bool asr=Session.HasAsr;
                 string scope=target.ScreenshotScope;
                 Action<string> add=mode=>{
                     bool pictures=Session.UsesTranscriptImages(mode);
                     if(pictures && !screen)return;
                     string title=mode=="local"?Session.LocalLabel:Session.AssistantName(mode)+
                         (pictures?" 图文整理 · 逐字稿和"+scope:" 文字整理 · 只发送逐字稿");
+                    if(!asr)title=mode=="local"?"仅本机整理 · 先下载语音转写模型…":title+"（需转写模型）";
                     var option=new ToolStripMenuItem(title,null,delegate{
                         if(meeting==target)RetryAs(mode);
                     }){Checked=saved==mode};
@@ -331,6 +359,7 @@ namespace MeetingAI
                 }
                 menu.Items.Add(new ToolStripSeparator());
                 add("local");
+                menu.Items.Add(ModelManager.MenuItem(this));
             }
             if(target.HasBackup){
                 if(menu.Items.Count>0)menu.Items.Add(new ToolStripSeparator());
@@ -364,19 +393,23 @@ namespace MeetingAI
             if(meeting==null || meeting.Processing || !CanTranscribe(meeting))return;
             var target=meeting;
             try{
+                if(!Session.HasAsr){
+                    ModelManager.Open(this,false);
+                    return;
+                }
                 bool pictures=Session.UsesTranscriptImages(mode);
                 if(pictures && !CanUseImages(target))return;
+                // A recording-only playback page is not a previously generated summary.
                 if(mode=="local" && !Session.HasLocalModel && (target.Has(Session.Note) || target.Has(Session.Html))
-                    && target.Read("summary-source.txt")!="extract"){
-                    MessageBox.Show(this,"已保留原纪要。请先" + (File.Exists(Session.ModelDownloader)
-                        ? "运行“下载本地纪要模型.exe”安装模型" : "安装本地纪要模型") + "，再重新整理。","重新整理");
+                    && target.Read("summary-source.txt")!="extract" && target.Read("summary-source.txt")!="recorded"){
+                    ModelManager.Open(this,true);
                     return;
                 }
                 string how=RetryPrompt(target,mode);
                 if(MessageBox.Show(this,how+"\n将先备份已有的文档。继续吗？",
                     "重新整理",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 if(target!=meeting || meeting.Processing || !CanTranscribe(meeting))return;
-                if(pictures && (!CanUseImages(target) || RetryPrompt(target,mode)!=how))return;
+                if(!Session.HasAsr || (pictures && !CanUseImages(target)) || RetryPrompt(target,mode)!=how)return;
                 if(meeting.Has(Session.Note)||meeting.Has(Session.Transcript)||meeting.Has(Session.Html)){
                     string dest=Directory.CreateDirectory(meeting.FileAt("备份_"+DateTime.Now.ToString("yyyyMMdd_HHmmss_fff"))).FullName;
                     foreach(string file in new[]{Session.Note,Session.Html,Session.Transcript,Session.Extract,"summary.json","summary-source.txt","summary-model.txt","summary-mode.txt","visual-count.txt","visual-warning.txt","summary-warning.txt"})
@@ -479,6 +512,7 @@ namespace MeetingAI
             }
             if(showText && !hasTranscript){SelectTab(false);return;}
             string state=meeting.State;
+            summary.Text=state=="recorded"?"录音回放":"会议纪要";
             string audio=meeting.RelistenMessage();
             string message=meeting.ArchiveOnly?"已归档 · 仅保留会议纪要":audio==""?meeting.Status(false):audio;
             bool processing=meeting.Processing;
@@ -506,6 +540,8 @@ namespace MeetingAI
             if(warning=="" && !processing && audio=="")warning=meeting.Read("visual-warning.txt");
             if(warning!="") message+="    "+warning;
             else if(state=="fallback" && audio=="") message=meeting.Read("minutes.txt");
+            if(state=="recorded" && canTranscribe && !Session.HasAsr)
+                message+="    重新整理 → 模型下载管理器…";
             progress.Text=message;
             progress.ForeColor=state=="agent_waiting" || warning!="" || message.Contains("失败") || message.Contains("中断") ||
                 message.Contains("未完成") || message.Contains("未替换")?Art.Coral:Art.Muted;
@@ -514,6 +550,16 @@ namespace MeetingAI
             if(!showText && !processing && hasReport && DisplayDocument())return;
             if(viewer!=null)CloseDocument();
 #endif
+            if(!showText && state=="recorded" && !processing){
+                string keyRecord=meeting.Folder+"|recorded|"+message;
+                if(keyRecord==displayed)return;
+                displayed=keyRecord;
+                string next=!canTranscribe?"":Session.HasAsr?"点击“重新整理”即可转写这场录音。":
+                    "可从“重新整理 → 模型下载管理器…”下载语音转写模型，再选择整理方式。";
+                body.Rtf=FormatText("# 录音已保存\n\n点击“打开目录”查看录音和可用的录像。\n\n"+next);
+                body.Select(0,0);
+                return;
+            }
             if(!showText && state=="agent_waiting" && !hasReport){
                 string statusKey=meeting.Folder+"|agent_waiting|"+message+canTranscribe;
                 if(statusKey==displayed)return;
