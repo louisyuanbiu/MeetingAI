@@ -1,0 +1,45 @@
+# Local tools, downloaded packages and build output
+bin/
+packages/
+runtime/
+llama/
+models/
+__pycache__/
+*.pyc
+*.lnk
+*.exe
+*.dll
+*.zip
+*.log
+.venv/
+.env
+.env.*
+
+# Private meeting data and user settings
+录音记录/
+会议数据/
+词库数据/
+专业词库.tsv
+devices.txt
+room-mic.txt
+options.txt
+*.sqlite3*
+*.wav
+*.m4a
+*.mkv
+*.mp4
+*.png
+*.jpg
+会议纪要.*
+会议纪要总览.html
+transcript*.md
+
+# Local previews, test recordings, screenshots and generated test folders
+/示例会议/
+/图文示例会议/
+/现场讨论示例/
+/tests/*
+!/tests/*.cs
+!/tests/*.py
+!/tests/*.ps1
+!/tests/*.cmd

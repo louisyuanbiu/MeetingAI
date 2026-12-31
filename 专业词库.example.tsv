@@ -1,0 +1,82 @@
+# UTF-8，每行依次为标准写法、相关语境、可选的近音写法，列用制表符隔开，同列多个词用 | 隔开。
+# 只填标准写法可规范英文大小写和分词。代码标识符内部不会替换。
+# 本文件仅在本机使用。校订后的实际发言按所选纪要模式处理。
+# 数字电路和验证
+RTL	设计|寄存器|逻辑|模块|代码|综合|仿真
+Verilog	设计|代码|模块|仿真|综合
+SystemVerilog	仿真|验证|代码|接口|模块
+VHDL	综合|模块|仿真
+UVM	环境|测试|验证|仿真
+DUT	验证|仿真|激励|模块
+FPGA	芯片|板卡|原型
+ASIC	芯片|实现|综合
+EDA	工具|芯片|流程
+CDC	时钟域|异步|同步|检查|约束
+RDC	复位|检查|异步
+DFT	测试|扫描|插入
+AXI	总线|接口
+AHB	总线|接口
+APB	总线|接口
+reset sync	复位|同步|异步|信号|模块|enable|rst|clock
+reset synchronizer	复位|同步|异步|信号|模块
+clock domain crossing	异步|时钟|CDC|同步|寄存器
+clock domain	时钟|跨域|异步|同步
+clock gating	时钟|门控|低功耗|功耗
+clock tree	时钟|综合|延迟|偏差
+scan chain	扫描|测试|DFT|插入
+test bench	仿真|验证|激励|DUT
+formal verification	验证|等价|断言
+coverage closure	覆盖率|验证
+# 时序与约束
+SDC	约束|时序|文件|路径
+STA	时序|约束|签核|分析
+SPEF	寄生|电容|提取
+SDF	反标|仿真|延迟
+WNS	时序|slack|负裕量|纳秒|corner
+TNS	时序|slack|负裕量|纳秒|corner
+PVT	工艺|电压|温度|corner
+OCV	时序|偏差|工艺
+PrimeTime	时序|约束|报告
+setup timing	时序|建立|路径|hold|slack
+hold timing	时序|保持|路径|setup|slack
+setup time	建立|时序|寄存器|保持
+hold time	保持|建立|时序|寄存器
+setup slack	建立|裕量|时序|路径
+hold slack	保持|裕量|时序|路径
+worst negative slack	时序|违例|裕量|纳秒|皮秒|corner|timing|STA|WNS|ns|ps
+total negative slack	时序|违例|裕量|纳秒|皮秒|corner|timing|STA|TNS|ns|ps
+false path	SDC|时序约束|timing exception|多周期路径|set_false_path	false pass
+multicycle path	SDC|时序|约束|周期|寄存器	multi cycle pass
+critical path	时序|关键路径|slack|寄存器|延迟	critical pass
+data path	寄存器|数据通路|时序|延时
+clock path	时钟|偏差|时序|延迟
+clock skew	时序|时钟|偏差
+clock uncertainty	时序|时钟|约束
+timing closure	时序|收敛|违例|约束
+timing report	时序|路径|检查|报告
+input delay	时序|输入|约束|SDC
+output delay	时序|输出|约束|SDC
+sign off	时序|交付|签核|版图|review
+# 电源与低功耗
+UPF	电源|低功耗|文件|隔离|检查
+CPF	电源|低功耗|文件
+power domain	电源|电压|供电|低功耗|UPF|隔离|关断|模块
+power switch	电源|开关|UPF|供电
+isolation cell	电源|低功耗|隔离|UPF
+retention cell	保持|低功耗|寄存器|UPF
+level shifter	跨域|电压|电平|低功耗|插入
+always on	供电|电源|常开|低功耗
+power state table	电源|状态|UPF
+power gating	电源|关断|门控|低功耗
+# 后端与通用开发
+DRC	版图|违例|规则
+LVS	版图|电路|一致性
+ECO	修改|网表|时序|版图
+GDS	版图|交付|文件
+place and route	布局|布线|后端
+IR drop	电压|供电|压降
+code review	代码|提交|合并|评审
+pull request	提交|合并|分支
+merge request	提交|合并|分支
+regression test	回归|验证|用例
+# 个人条目请添加到本机的“专业词库.tsv”，不要提交到示例词库。
