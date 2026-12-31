@@ -42,7 +42,7 @@ class Asset
 
 sealed class ModelPack : Asset
 {
-    public const string GitHub = "https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/";
+    public const string GitHub = "https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.1.0/";
     public const string Mirror = "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/";
     public readonly List<Asset> Files = new List<Asset>();
     public static readonly string Cache = Path.Combine(Root, ".meetingai-downloads");
@@ -60,9 +60,13 @@ sealed class ModelPack : Asset
                 else if (line.Length != 0) packs.Last().Files.Add(new Asset(line));
             }
         }
-        if (packs.Count != 4 || packs.Any(p => p.Files.Count == 0))
+        // Display and install prerequisites first, independently of manifest order.
+        var order = new[] { "MeetingAI-Engine.zip", "MeetingAI-ASR.zip", "MeetingAI-Speakers.zip",
+                            "MeetingAI-llama.zip", "Qwen3-1.7B-Q4_K_M.gguf" };
+        var ordered = packs.OrderBy(p => Array.IndexOf(order, p.Name)).ToArray();
+        if (!ordered.Select(p => p.Name).SequenceEqual(order) || ordered.Any(p => p.Files.Count == 0))
             throw new InvalidDataException("组件清单不完整。");
-        return packs.ToArray();
+        return ordered;
     }
 
     async Task Download(HttpClient client, string url, Action<long> progress, CancellationToken cancel)
@@ -180,15 +184,17 @@ sealed class ModelPack : Asset
 
 sealed class ModelDownload : Form
 {
-    static readonly string[] Names = { "语音转写", "发言人区分", "本地纪要引擎", "本地纪要模型" };
+    const int Engine = 0, Speech = 1, Speakers = 2, Llama = 3, Summary = 4;
+    static readonly string[] Names = { "语音引擎", "语音转写", "发言人区分", "本地纪要引擎", "本地纪要模型" };
     static readonly string[] Descriptions = {
-        "生成逐字稿和发言摘录", "为不同说话人添加编号", "运行本地模型 · llama.cpp", "提炼结论与行动项 · Qwen3 1.7B"
+        "转写和发言人区分共用", "生成逐字稿和发言摘录", "为不同说话人添加编号",
+        "运行本地模型 · llama.cpp", "提炼结论与行动项 · Qwen3 1.7B"
     };
     static readonly Color Ink = Color.FromArgb(24, 43, 67), Muted = Color.FromArgb(71, 91, 113),
                           Accent = Color.FromArgb(0, 103, 102);
     readonly ModelPack[] packs;
-    readonly CheckBox[] select = new CheckBox[4];
-    readonly Label[] states = new Label[4];
+    readonly CheckBox[] select = new CheckBox[Names.Length];
+    readonly Label[] states = new Label[Names.Length];
     readonly CheckBox mirror = new CheckBox { Text = "Qwen 模型改用 Hugging Face 下载" };
     readonly ProgressBar bar = new ProgressBar { Maximum = 1000 };
     readonly Label total, info;
@@ -234,13 +240,13 @@ sealed class ModelDownload : Form
         total.ForeColor = Accent;
         Caption("录音、录屏和回放无需下载。安装组件只获取文件，不发送会议内容。", 25, 54, 655, 28);
         for (int i = 0; i < packs.Length; i++) {
-            int row = i, y = 94 + i * 49;
+            int row = i, y = 85 + i * 41;
             Caption("", 25, y, 650, 1).BackColor = Color.FromArgb(222, 230, 237);
             select[i] = new CheckBox { Text = Names[i] };
-            Place(select[i], 26, y + 5, 148, 38);
-            Caption(Descriptions[i], 180, y + 5, 265, 38);
-            Caption(SizeText(packs[i].Size), 452, y + 5, 98, 38);
-            states[i] = Caption("", 544, y + 5, 130, 38);
+            Place(select[i], 26, y + 3, 148, 35);
+            Caption(Descriptions[i], 180, y + 3, 265, 35);
+            Caption(SizeText(packs[i].Size), 452, y + 3, 98, 35);
+            states[i] = Caption("", 550, y + 3, 124, 35);
             states[i].TextAlign = ContentAlignment.MiddleRight;
             select[i].CheckedChanged += delegate { UpdateChoices(row); };
         }
@@ -261,10 +267,11 @@ sealed class ModelDownload : Form
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         refreshing = true;
-        select[0].Checked = !packs[0].Installed;
+        select[Engine].Checked = !packs[Engine].Installed;
+        select[Speech].Checked = !packs[Speech].Installed;
         if (summary) {
-            select[2].Checked = !packs[2].Installed;
-            select[3].Checked = !packs[3].Installed &&
+            select[Llama].Checked = !packs[Llama].Installed;
+            select[Summary].Checked = !packs[Summary].Installed &&
                 !File.Exists(Path.Combine(Asset.Root, "models", "Qwen3-4B-Instruct-2507-Q4_K_M.gguf"));
         }
         refreshing = false;
@@ -275,11 +282,18 @@ sealed class ModelDownload : Form
     {
         if (refreshing) return;
         refreshing = true;
-        if (changed == 0 && !select[0].Checked)
-            select[1].Checked = select[3].Checked = false;
-        if (changed == 2 && !select[2].Checked) select[3].Checked = false;
-        if (select[3].Checked && !packs[2].Installed) select[2].Checked = true;
-        if ((select[1].Checked || select[3].Checked) && !packs[0].Installed) select[0].Checked = true;
+        if (changed == Engine && !select[Engine].Checked) {
+            select[Speech].Checked = select[Speakers].Checked = false;
+            select[Llama].Checked = select[Summary].Checked = false;
+        }
+        if (changed == Speech && !select[Speech].Checked)
+            select[Speakers].Checked = select[Summary].Checked = false;
+        if (changed == Llama && !select[Llama].Checked) select[Summary].Checked = false;
+        if (select[Summary].Checked && !packs[Llama].Installed) select[Llama].Checked = true;
+        if ((select[Speakers].Checked || select[Summary].Checked) && !packs[Speech].Installed)
+            select[Speech].Checked = true;
+        if ((select[Speech].Checked || select[Speakers].Checked || select[Llama].Checked || select[Summary].Checked)
+            && !packs[Engine].Installed) select[Engine].Checked = true;
         long bytes = 0;
         bool any = false;
         for (int i = 0; i < packs.Length; i++) {
@@ -302,7 +316,7 @@ sealed class ModelDownload : Form
         if (packs.All(p => p.Installed)) total.Text = "全部组件已安装";
         install.Enabled = any && active == null;
         verify.Enabled = active == null && packs.Any(p => p.Files.Any(f => File.Exists(f.Target)));
-        mirror.Enabled = active == null && select[3].Checked && !File.Exists(packs[3].Target);
+        mirror.Enabled = active == null && select[Summary].Checked && !File.Exists(packs[Summary].Target);
         refreshing = false;
     }
 
@@ -315,7 +329,7 @@ sealed class ModelDownload : Form
         int row = 0;
         try {
             using (var client = new HttpClient()) {
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("MeetingAI-Models/1.0");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("MeetingAI-Models/1.1");
                 for (; row < packs.Length; row++) {
                     active.Token.ThrowIfCancellationRequested();
                     var pack = packs[row];

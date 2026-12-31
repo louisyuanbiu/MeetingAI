@@ -212,8 +212,8 @@ namespace MeetingAI
         {
             if(id!="workbuddy" && id!="claude")throw new ArgumentException("未知的整理助手。");
             return new ProcessStartInfo {
-                FileName=Path.Combine(Session.Root,"runtime","python.exe"),
-                Arguments="-I -X utf8 \"src\\summary_agents.py\" --setup "+id,
+                FileName=Session.Backend,
+                Arguments="setup "+id,
                 WorkingDirectory=Session.Root,UseShellExecute=false,CreateNoWindow=false
             };
         }

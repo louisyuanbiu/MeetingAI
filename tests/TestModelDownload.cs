@@ -1,6 +1,6 @@
 // Offline integration test using a local read-only reference model. Compile into
 // an empty dltest directory with Framework64 csc, then pass the GGUF path
-// and optionally the directory containing the three release component ZIPs.
+// and optionally the directory containing the four release component ZIPs.
 // csc /codepage:65001 /r:System.Net.Http.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.IO.Compression.dll /resource:tools\portable-components.txt,components.txt /main:TestModelDownload /out:dltest\TestModelDownload.exe tools\ModelDownload.cs tests\TestModelDownload.cs
 using System;
 using System.Collections.Generic;
@@ -90,23 +90,31 @@ sealed class TestModelDownload : HttpMessageHandler
         try {
             using (var form = new ModelDownload(Packs, false)) {
                 var choices = form.Controls.OfType<CheckBox>().OrderBy(x => x.Top).ToArray();
-                Check(choices.Length == 5 && choices[0].Checked && choices.Skip(1).All(c => !c.Checked),
-                      "Default selection must request ASR alone");
+                Check(choices.Length == 6 && choices[0].Checked && choices[1].Checked && choices.Skip(2).All(c => !c.Checked),
+                      "Default selection must request the speech engine and ASR");
                 choices[0].Checked = false;
+                Check(!choices[1].Checked, "ASR requires the speech engine");
                 choices[1].Checked = true;
-                Check(choices[0].Checked && !choices[2].Checked && !choices[3].Checked,
-                      "Speakers must select ASR, not the LLM");
+                Check(choices[0].Checked, "ASR must select the speech engine");
                 choices[0].Checked = false;
-                Check(!choices[1].Checked, "Turning off ASR left speakers selected");
-                choices[3].Checked = true;
-                Check(choices[0].Checked && choices[2].Checked && choices[4].Enabled,
-                      "Summary must select ASR and the local engine");
-                choices[2].Checked = false;
-                Check(!choices[3].Checked && !choices[4].Enabled, "Engine dependency lost");
+                choices[2].Checked = true;
+                Check(choices[0].Checked && choices[1].Checked && !choices[3].Checked && !choices[4].Checked,
+                      "Speakers must select the speech engine and ASR");
+                choices[1].Checked = false;
+                Check(!choices[2].Checked, "Turning off ASR left speakers selected");
+                choices[0].Checked = false;
+                choices[4].Checked = true;
+                Check(choices[0].Checked && choices[1].Checked && choices[3].Checked && choices[5].Enabled,
+                      "Summary must select both engines and ASR");
+                choices[3].Checked = false;
+                Check(!choices[4].Checked && !choices[5].Enabled, "Summary engine dependency lost");
+                choices[4].Checked = true;
+                choices[0].Checked = false;
+                Check(choices.Take(5).All(c => !c.Checked) && !choices[5].Enabled, "Speech engine dependency lost");
             }
             using (var form = new ModelDownload(Packs, true)) {
                 var choices = form.Controls.OfType<CheckBox>().OrderBy(x => x.Top).ToArray();
-                Check(choices[0].Checked && !choices[1].Checked && choices[2].Checked && choices[3].Checked,
+                Check(choices[0].Checked && choices[1].Checked && !choices[2].Checked && choices[3].Checked && choices[4].Checked,
                       "Wrong summary preselection");
             }
         } finally { SynchronizationContext.SetSynchronizationContext(original); }
@@ -147,8 +155,12 @@ sealed class TestModelDownload : HttpMessageHandler
             string source = Path.GetFullPath(args[0]);
             Check(!here.EnumerateDirectories().Any() && !Packs.Any(p => File.Exists(p.Target)) &&
                   Summary.Verified(source), "Unexpected files");
-            Check(Packs.Select(p => p.Name).SequenceEqual(new[] {"MeetingAI-ASR.zip","MeetingAI-Speakers.zip",
-                  "MeetingAI-llama.zip","Qwen3-1.7B-Q4_K_M.gguf"}), "Manifest order does not match UI");
+            Check(ModelPack.GitHub.EndsWith("/v1.1.0/"), "Unexpected release URL");
+            Check(Packs.Select(p => p.Name).SequenceEqual(new[] {"MeetingAI-Engine.zip","MeetingAI-ASR.zip",
+                  "MeetingAI-Speakers.zip","MeetingAI-llama.zip","Qwen3-1.7B-Q4_K_M.gguf"}),
+                  "Install order must put the speech engine first");
+            Check(Packs[0].Files.All(f => f.Name.StartsWith("engine/") && f.Name.EndsWith(".dll")),
+                  "Unexpected speech engine contents");
             CheckChoices();
             Directory.CreateDirectory(ModelPack.Cache);
             using (var input = File.OpenRead(source)) {
@@ -193,6 +205,7 @@ sealed class TestModelDownload : HttpMessageHandler
                     foreach (var file in pack.Files) File.Delete(file.Target);
                 Directory.Delete(Path.Combine(Asset.Root,"models","sherpa-onnx-pyannote-segmentation-3-0"));
                 Directory.Delete(Path.Combine(Asset.Root,"llama"));
+                Directory.Delete(Path.Combine(Asset.Root,"engine"));
             }
             Directory.Delete(Path.GetDirectoryName(Model));
             Directory.Delete(ModelPack.Cache);

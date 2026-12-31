@@ -1,10 +1,17 @@
-﻿param([switch]$Test,[switch]$Stage)
+﻿param([switch]$Test,[switch]$Stage,[switch]$FrontendOnly)
 $ErrorActionPreference = "Stop"
 Push-Location $PSScriptRoot
 try {
     $framework = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319'
     $compiler = Join-Path $framework "csc.exe"
     if (-not (Test-Path bin)) { New-Item -ItemType Directory bin | Out-Null }
+    if (!$FrontendOnly) {
+        if (!(Get-Command cargo -ErrorAction SilentlyContinue)) { throw '请先安装 Rust 及 Windows C/C++ 编译工具。参见 INSTALL.md。' }
+        & cargo build --release --locked --manifest-path backend\Cargo.toml
+        if ($LASTEXITCODE -ne 0) { throw "Rust backend build failed" }
+        $artifacts = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'backend\target' }
+        Copy-Item -LiteralPath "$artifacts\release\meetingai-backend.exe" -Destination bin\meetingai-backend.exe -Force
+    }
     $common = @('/nologo','/codepage:65001','/optimize+','/platform:x64','/r:System.Drawing.dll','/r:System.Windows.Forms.dll',"/r:$framework\netstandard.dll")
     $mute = @("/r:$framework\WPF\UIAutomationClient.dll","/r:$framework\WPF\UIAutomationTypes.dll",
         "/r:$framework\WPF\WindowsBase.dll",'src\ZoomMute.cs','src\ZoomMuteLabel.cs')
@@ -20,6 +27,8 @@ try {
     if ($LASTEXITCODE -ne 0) {throw "Icon builder compile failed"}
     & .\bin\IconBuilder.exe bin\MeetingAI.ico
     if ($LASTEXITCODE -ne 0) {throw "Icon creation failed"}
+    & $compiler @common /target:winexe '/out:模型下载管理器.exe' /win32icon:bin\MeetingAI.ico /r:System.Net.Http.dll /r:System.IO.Compression.dll '/resource:tools\portable-components.txt,components.txt' tools\ModelDownload.cs
+    if ($LASTEXITCODE -ne 0) {throw "Model manager compile failed"}
     & .\tests\build_framewords.ps1
     & .\tests\build_lexicon.ps1
     if (!(Test-Path -LiteralPath '专业词库.tsv')) {

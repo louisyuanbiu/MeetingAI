@@ -1,0 +1,27 @@
+[package]
+name = "meetingai-backend"
+version = "1.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+fancy-regex = "0.16"
+regex = "1"
+hound = "3.5"
+libloading = "0.8"
+rusqlite = { version = "0.37", features = ["bundled"] }
+sha2 = "0.10"
+tempfile = "3"
+unicode-normalization = "0.1"
+
+[profile.release]
+opt-level = "s"
+strip = true
+lto = "thin"
+codegen-units = 1
+panic = "abort"

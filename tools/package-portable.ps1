@@ -1,18 +1,16 @@
 #requires -Version 7.4
-# Use a clean Windows x64 build, including setup-runtime.ps1. See INSTALL.md.
+# Use a clean Windows x64 build, using build.ps1. See INSTALL.md.
 param(
     [Parameter(Mandatory)][string]$Output,
     [Parameter(Mandatory)][string]$MediaDir,
-    [Parameter(Mandatory)][string]$LlamaZip,
-    [string]$StageDir,
-    [string]$BuildDir = (Split-Path -Parent $PSScriptRoot),
-    [string]$ModelDir = (Join-Path $BuildDir 'models')
+    [Parameter(Mandatory)][string]$ComponentDir,
+    [string]$BuildDir = (Split-Path -Parent $PSScriptRoot)
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $outputPath = [IO.Path]::GetFullPath($Output)
 $app = Join-Path $outputPath 'MeetingAI'
-$zipPath = Join-Path $outputPath 'MeetingAI-Mini-Windows-x64.zip'
+$zipPath = Join-Path $outputPath 'MeetingAI-Rust-Windows-x64.zip'
 if ((Test-Path -LiteralPath $app) -or (Test-Path -LiteralPath $zipPath)) {
     throw "Use a new output directory to avoid including old files."
 }
@@ -29,7 +27,7 @@ function Copy-PortableFile([string]$Source, [string]$Name, [string]$Digest) {
 }
 
 # Never copy the project root, an installed user's bin/ or any recording directory.
-foreach ($name in 'MeetingAI.exe','LexiconManager.exe','FrameWords.exe','NAudio.Core.dll',
+foreach ($name in 'MeetingAI.exe','meetingai-backend.exe','LexiconManager.exe','FrameWords.exe','NAudio.Core.dll',
                   'NAudio.Wasapi.dll','WebView2Loader.dll','Microsoft.Web.WebView2.Core.dll',
                   'Microsoft.Web.WebView2.WinForms.dll','WebView2-LICENSE.txt','WebView2-NOTICE.txt') {
     Copy-PortableFile "$BuildDir\bin\$name" "bin\$name"
@@ -43,21 +41,39 @@ foreach ($notice in Get-ChildItem -LiteralPath "$PSScriptRoot\portable-notices" 
 foreach ($name in 'LICENSE','README.md','INSTALL.md') { Copy-PortableFile "$project\$name" $name }
 Copy-PortableFile "$PSScriptRoot\portable-readme.txt" '使用说明.txt'
 Copy-PortableFile "$project\专业词库.example.tsv" '专业词库.tsv'
-$scripts = git -C $project ls-files -- 'src/*.py' 'src/library_index.html' 'src/playback_seek.js'
-if ($LASTEXITCODE -or !$scripts) { throw 'Run in the MeetingAI Git checkout.' }
-foreach ($script in $scripts) { Copy-PortableFile "$project\$script" $script }
 
-$runtime = (Resolve-Path -LiteralPath "$BuildDir\runtime").Path
-foreach ($file in Get-ChildItem -LiteralPath $runtime -File -Recurse) {
-    $rel = [IO.Path]::GetRelativePath($runtime, $file.FullName)
-    if ($rel -match '(^|\\)(__pycache__|tests?|Tools\\test)(\\|$)|\.(pyc|whl|pdb)$') { continue }
-    if ($rel -match '^Lib\\site-packages\\(bin|Scripts|share|imageio_ffmpeg[^\\]*)(\\|$)') { continue }
-    if ($rel -match '^Lib\\site-packages\\[^\\]+\.dist-info\\(RECORD|direct_url\.json)$') { continue }
-    Copy-PortableFile $file.FullName "runtime\$rel"
+$onnxNotices = @{
+    'LICENSE' = '2F07C72751AED99790B8A4869CF2311DF85A860B22DED05FA22803587A48922C'
+    'ThirdPartyNotices.txt' = 'E9E90971A8E75A9A8AC0C6412E29C1202D079998389915AA485F46C816C3B4CC'
 }
-if ((Get-FileHash -LiteralPath $LlamaZip).Hash -ne 'BCB60AFC6F5D6EF4BB534FC150429D91862A2D1596AA6A7994A03464664593B8') {
-    throw 'Expected llama-b13710-bin-win-cpu-x64.zip'
+foreach ($name in $onnxNotices.Keys) {
+    $file = 'ONNXRuntime-' + [IO.Path]::GetFileNameWithoutExtension($name) + '.txt'
+    if (!(Test-Path -LiteralPath "$MediaDir\$file")) {
+        Invoke-WebRequest "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.23.2/$name" -OutFile "$MediaDir\$file"
+    }
+    Copy-PortableFile "$MediaDir\$file" "licenses\$file" $onnxNotices[$name]
 }
+# Keep the exact license text of the crates selected by Cargo.lock with the executable.
+$hostInfo = & rustc -vV
+$hostTriple = ($hostInfo | Where-Object { $_.StartsWith("host: ") }).Substring(6)
+$metadata = & cargo metadata --locked --manifest-path "$project\backend\Cargo.toml" --filter-platform $hostTriple --format-version 1
+if ($LASTEXITCODE) { throw 'Use the same Cargo toolchain as the release build' }
+$notices = [Text.StringBuilder]::new()
+[void]$notices.AppendLine(($hostInfo -join [Environment]::NewLine))
+$rustDoc = Join-Path (& rustc --print sysroot) 'share\doc\rust'
+if (Test-Path "$rustDoc\COPYRIGHT-library.html") {
+    Copy-PortableFile "$rustDoc\COPYRIGHT-library.html" 'licenses\Rust-standard-library.html'
+}
+foreach ($crate in ($metadata | ConvertFrom-Json).packages | Sort-Object name,version) {
+    if (!$crate.source) { continue }
+    $dir = Split-Path -Parent $crate.manifest_path
+    [void]$notices.AppendLine("==== $($crate.name) $($crate.version)  $($crate.license) ====")
+    [void]$notices.AppendLine($crate.repository)
+    $texts = @(Get-ChildItem -LiteralPath $dir -File | Where-Object Name -match '^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE)')
+    if (!$texts) { throw "No notices for $($crate.name)" }
+    foreach ($file in $texts) { [void]$notices.AppendLine([IO.File]::ReadAllText($file.FullName)) }
+}
+[IO.File]::WriteAllText("$app\licenses\Rust-dependencies.txt", $notices.ToString())
 $compiler = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $compiler /nologo /codepage:65001 /optimize+ /platform:x64 /target:winexe /r:System.Windows.Forms.dll "/out:$app\MeetingAI.exe" "/win32icon:$BuildDir\bin\MeetingAI.ico" "$PSScriptRoot\PortableLauncher.cs"
 if ($LASTEXITCODE) { throw 'Launcher build failed' }
@@ -65,10 +81,22 @@ if ($LASTEXITCODE) { throw 'Launcher build failed' }
 if ($LASTEXITCODE) { throw 'Model downloader build failed' }
 $test = Start-Process -FilePath "$app\MeetingAI.exe" -ArgumentList '--check' -WindowStyle Hidden -Wait -PassThru
 if ($test.ExitCode) { throw 'Portable launcher check failed' }
-& "$app\runtime\python.exe" -I -B -X utf8 -c 'import numpy, onnxruntime, sherpa_onnx, pipeline, minutes; assert not minutes.MODEL.is_file() and not minutes.EXE.is_file()'
-if ($LASTEXITCODE) { throw 'Portable runtime check failed' }
-$arguments = @($app, [IO.Path]::GetFullPath($ModelDir), [IO.Path]::GetFullPath($LlamaZip))
-if ($StageDir) { $arguments += [IO.Path]::GetFullPath($StageDir) }
-& "$app\runtime\python.exe" -I -B -X utf8 "$PSScriptRoot\package-mini.py" @arguments
-if ($LASTEXITCODE) { throw 'Mini packaging failed' }
+
+& "$app\bin\meetingai-backend.exe" --version
+if ($LASTEXITCODE) { throw 'Native backend check failed' }
+$checks = foreach ($record in (Get-Content -LiteralPath "$PSScriptRoot\portable-components.txt")) {
+    if (!$record.StartsWith('@')) { continue }
+    $name, $size, $digest = $record.Substring(1).Split(' ')
+    $file = Get-Item -LiteralPath (Join-Path $ComponentDir $name)
+    if ($file.Length -ne [long]$size -or (Get-FileHash -LiteralPath $file.FullName).Hash -ne $digest) {
+        throw "Component verification failed: $name"
+    }
+    "$digest  $name"
+}
+if (@($checks).Count -ne 5) { throw "Expected five release components" }
+[IO.Compression.ZipFile]::CreateFromDirectory($app, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $true, [Text.Encoding]::UTF8)
+$lines = foreach ($path in $zipPath, "$outputPath\FFmpeg-source.tar.xz") {
+    "$((Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($path))"
+}
+$lines + $checks | Set-Content -LiteralPath "$outputPath\SHA256SUMS.txt" -Encoding ascii
 Get-Content -LiteralPath "$outputPath\SHA256SUMS.txt"

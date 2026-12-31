@@ -4,39 +4,35 @@ Windows 会议记录工具，支持 Zoom、Teams、腾讯会议、飞书会议�
 
 ## Windows 免安装版
 
-**[下载 MeetingAI 极简版 · Windows x64 · 约 56.5 MB](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/MeetingAI-Mini-Windows-x64.zip)** · [v1.0.2 发布说明、组件和校验值](https://github.com/louisyuanbiu/MeetingAI/releases/tag/v1.0.2)
+**[下载 MeetingAI · Windows x64 · 约 5.7 MB](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.1.0/MeetingAI-Rust-Windows-x64.zip)** · [v1.1.0 发布说明、组件和校验值](https://github.com/louisyuanbiu/MeetingAI/releases/tag/v1.1.0)
 
-在 Windows 11 x64 上将主包 **全部解压** 到可写目录，打开 `MeetingAI` 文件夹，双击 `MeetingAI.exe`。无需安装 Python 或 FFmpeg。**只用主包就能录音、录屏、保存和回放**。主包不含模型和 llama.cpp，首次启动不会自动联网下载。
+在 Windows 11 x64 上将 `MeetingAI-Rust-Windows-x64.zip` **全部解压** 到可写的本地目录，打开 `MeetingAI` 文件夹，双击 `MeetingAI.exe`。**主包就能录音、录屏、保存和回放**。主包内置 Rust 后端和 FFmpeg，无需安装 Python。语音引擎、模型和 llama.cpp 按需安装，首次启动不会自动下载。
 
-需要文字或摘要时，双击同目录的 `模型下载管理器.exe`，也可以从录音笔右上角的整理菜单打开 **模型下载管理器**。勾选所需功能，点击 **下载并安装**。管理器支持暂停、断点续传和 **校验已安装**。
+需要逐字稿或摘要时，双击同目录的 `模型下载管理器.exe`，也可从录音笔右上角的整理菜单打开 **模型下载管理器**。勾选需要的功能，点击 **下载并安装**。管理器自动勾选依赖，先装语音引擎，支持暂停、断点续传和 **校验已安装**。
 
-| 想做的事 | 所需组件 | 下载大小 |
+| 想做的事 | 在管理器中勾选 | 需要下载的组件 |
 | --- | --- | --- |
-| 生成逐字稿和摘录 | 语音转写 | 约 240 MB |
-| 在逐字稿里区分发言人 | 在语音转写基础上加装发言人区分 | 另约 45 MB |
-| 在本机提炼结论和行动项 | 选择 **本地纪要模型**，自动勾选 **语音转写** 和 **本地纪要引擎** | Qwen3 模型约 1.11 GB，引擎约 15 MB |
+| 生成逐字稿和摘录 | 语音转写 | 语音引擎约 7.3 MB，转写模型约 240 MB |
+| 在逐字稿里区分发言人 | 发言人区分 | 在转写基础上另加约 45 MB |
+| 在本机提炼结论和行动项 | 本地纪要模型 | 在转写基础上另加 llama.cpp 约 15 MB 和 Qwen3 模型约 1.11 GB |
 
-已经录好的会议无需重录。安装语音转写后，打开 **全部记录**，选中会议并点击 **重新整理**。不能直接联网时，可[手动下载组件](INSTALL.md#离线安装组件)，将原文件放在 `MeetingAI.exe` 旁，再由管理器安装。
+已录好的会议无需重录。装好语音转写后，打开 **全部记录**，选中会议并点击 **重新整理**。不能直接联网时，可[手动下载组件](INSTALL.md#离线安装组件)，将原文件放在 `MeetingAI.exe` 旁，再由管理器安装。旧版用户可[迁移 v1.0.2 的模型与设置](INSTALL.md#从-v102-迁移)，只需补齐缺少的组件。
 
-使用 Codex、WorkBuddy 或 Claude Code 在线整理时无需安装本机摘要模型。文字和基于逐字稿的图文整理仍需语音转写组件。
-
-第二遍 Whisper 听写和更大的 Qwen3 4B 模型可按[安装指南](INSTALL.md)选装。
+使用 Codex、WorkBuddy 或 Claude Code 在线整理时无需本机摘要模型。基于逐字稿的整理仍需语音引擎和转写模型。第二遍 Whisper 听写和更大的 Qwen3 4B 模型可按[安装指南](INSTALL.md#可选功能)选装。
 
 **录制前请征得参会人同意。** 全新安装默认选择 **仅本机整理**。选择在线助手后，程序会记住该设置。按所选方式，逐字稿、原音或截图可能在录制期间就发往对应服务。开始前请核对右上角的整理方式和录屏范围，详见[数据范围](#数据范围)。
 
 ## 从源码开始
 
-需要 Windows 11 x64、PowerShell 7.4 或更高版本，以及带 pip 的 Python 3.12 x64。在 PowerShell 中运行以下命令。
+准备 Windows 11 x64、PowerShell 7、Rust stable 和配套的 C/C++ 编译工具。构建时可用 Visual Studio Build Tools 的 C++ 工具或搭配 GNU 目标的 MinGW-w64。请在 PowerShell 中运行以下命令。
 
 ~~~powershell
 git clone https://github.com/louisyuanbiu/MeetingAI.git
 Set-Location MeetingAI
 .\build.ps1
-.\setup-runtime.ps1 -WithASR
-.\bin\MeetingAI.exe
 ~~~
 
-上述步骤可完成录制、转写和逐字摘录。要在本机自动提炼结论与行动项，还需安装 llama.cpp 和 Qwen3。也可选择已经登录的 Codex、WorkBuddy 或 Claude Code。详见[安装与测试指南](INSTALL.md)，其中包括离线安装路径、可选模型和无录音预览。
+脚本编译 C# 桌面程序、Rust 后端和模型下载管理器。将同版本免安装主包中的 `bin\ffmpeg.exe` 放入项目的 `bin` 目录。运行 `.\bin\MeetingAI.exe` 即可启动。请按需使用管理器安装语音引擎、模型和本地纪要引擎。详见[安装与测试指南](INSTALL.md)。
 
 运行 `.\desktop.ps1` 可创建桌面快捷方式。打开程序不会自动录音或录屏。
 
@@ -54,8 +50,6 @@ Set-Location MeetingAI
 **快退和快进**　播放器下方的 **快退** 和 **快进** 默认每次跳 10 秒。把中间的数字改成 1 到 600 的整数，按回车或点到别处即可保存。跳转秒数与倍速分别记忆，暂停时跳转也会保持暂停。
 
 以前生成的纪要在新版录音笔里打开就能用，无需重新整理。新生成的 HTML 自带这组控件，直接用浏览器打开时，浏览器单独保存倍速和跳转秒数。浏览器若禁止本地存储，设置只在当前页面生效。
-
-未录制会议时，可通过[合成示例脚本](tests/sample_report.py)预览文字纪要。示例使用虚构的项目讨论，不读取已有录音。
 
 ## 没有 Codex 时用其他助手
 
@@ -199,7 +193,7 @@ power domain	电源|隔离|低功耗|UPF
 - **本机存储** 自动词库位于词库数据目录的 vocabulary.sqlite3，独立于专业词库.tsv。它保存词名、类别、状态、会议时间标识和证据计数等信息，不保存整句发言、音视频、截图或人员名单。它在本机跨会议保留，不随单份纪要删除，未单独加密。程序会过滤疑似密码、网址和联系方式，但可能误判，请按内部资料保管。词库管理器可以查看实际收录的名称。HTML 只显示本场学习数量与本场的转写校对内容。
 - 自动原音图文模式只对本次选入纪要的截图启用本机文字识别，结合本机发言证据学习词汇。自动学习不会增加上传请求，也不上传整份学习词库。学习程序出错不会阻止生成纪要。
 
-[词库学习测试](tests/test_learning.py)使用合成数据验证词条的启用、停用和过滤。
+[词库学习测试](backend/src/local/db.rs)使用合成数据验证词条的启用、停用和过滤。
 
 ## 原音图文和图文整理如何分析截图
 
@@ -228,7 +222,7 @@ power domain	电源|隔离|低功耗|UPF
 生成新纪要、重新整理或恢复上一版后，录音笔自动更新总览。汇总只读取本机已有的会议资料，不重新上传录音。文件中含会议标题和摘要，分享前请检查内容。链接为相对路径，迁移时请保留总览与各场次目录的相对位置。如果手动移动或删除了会议目录，可在项目根目录运行以下命令重建列表。
 
 ~~~powershell
-& .\runtime\python.exe -I -X utf8 src\library_index.py
+.\bin\meetingai-backend.exe index
 ~~~
 
 ### 单场会议
@@ -263,11 +257,11 @@ power domain	电源|隔离|低功耗|UPF
 
 内置阅读页依赖 Windows WebView2 Runtime。构建脚本使用 [Microsoft.Web.WebView2 1.0.3405.78](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3405.78) 并核验 SDK 文件。阅读页不可用时，录音笔保留本地 HTML，窗口会提示原因并显示文字版。
 
-源码构建的程序在 `bin\MeetingAI.exe`，极简版从根目录的 `MeetingAI.exe` 启动。请保留 `bin`、`src`、`runtime` 和选装的 `llama`、`models` 的相对位置。Windows x64 版本使用 .NET Framework、NAudio 2.2.1、WASAPI 和 FFmpeg 7.1。视频采用 H.264、每秒 10 帧，最大 1920 × 1080，按比例缩放。嵌入式 Python 3.12.10 使用 NumPy 1.26.4、sherpa-onnx 1.12.31 和 ONNX Runtime 1.22.1。语音转写组件使用 Silero VAD 和 SenseVoice，发言人区分组件使用 pyannote segmentation 3.0 和 3D-Speaker ERes2Net。说话人模型和四人中文测试音频来自 [sherpa-onnx 的模型示例](https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/models.html)。本机摘要使用 llama.cpp b13710，支持选装 Qwen3-1.7B Q4_K_M 和 Qwen3-4B-Instruct-2507 Q4_K_M。各组件保留原许可。
+源码构建的程序在 `bin\MeetingAI.exe`，免安装版从根目录的 `MeetingAI.exe` 启动。Rust 后端位于 `bin\meetingai-backend.exe`。请保留 `bin` 和选装的 `engine`、`models`、`llama` 的相对位置。桌面程序使用 .NET Framework、NAudio 2.2.1、WASAPI 和 FFmpeg 7.1。视频采用 H.264、每秒 10 帧，最大 1920 × 1080，按比例缩放。语音引擎使用 sherpa-onnx 与 ONNX Runtime，转写使用 Silero VAD 和 SenseVoice，发言人区分使用 pyannote segmentation 3.0 和 3D-Speaker ERes2Net。本机摘要使用 llama.cpp b13710，支持 Qwen3-1.7B Q4_K_M 和 Qwen3-4B-Instruct-2507 Q4_K_M。各组件保留原许可。
 
-使用 PowerShell 7.4 或更高版本运行 .\build.ps1 重新编译，运行 .\desktop.ps1 创建快捷方式。测试用 .\build.ps1 -Test -Stage 编译，.\tests\Fixture.ps1 准备合成语音，.\bin\UITest.exe 模拟点击并使用生成的视频测试图案。测试版本不会启动真实音频或屏幕采集。设定 MEETINGAI_TEST_CODEX=1 时它会将合成语音的转写提交给 Codex 测试。
+在 PowerShell 中执行 `.\build.ps1` 重新编译，执行 `cargo test --manifest-path backend\Cargo.toml` 运行 Rust 测试。`.\build.ps1 -Test -Stage` 可生成桌面测试程序。`.\tests\Fixture.ps1` 准备合成语音，`.\bin\UITest.exe` 模拟点击并使用生成的视频测试图案。设定 `MEETINGAI_TEST_CODEX=1` 时，界面测试会将合成语音的转写提交给 Codex。
 
-单窗口捕获使用本机 Windows 11 的 Windows.Graphics.Capture 和 Direct3D 11。运行 .\tests\ZoomWindowTest.exe 验证窗口身份检查，用 .\runtime\python.exe -I -X utf8 tests\test_window_video.py -v 验证遮挡、移动、缩放、最小化、恢复、关闭与手动切换。后一个测试只录制测试程序自己创建的色块窗口。
+单窗口捕获使用本机 Windows 11 的 Windows.Graphics.Capture 和 Direct3D 11。运行 `.\tests\ZoomWindowTest.exe` 可验证窗口身份检查。
 
 进程音频隔离测试为 .\bin\ProcessAudioTest.exe --tones。该测试会短暂播放两个低音量测试音，只对两个测试进程分别采集并检查，不采集麦克风或系统混音，不保存声音文件。
 

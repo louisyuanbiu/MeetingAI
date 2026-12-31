@@ -16,11 +16,14 @@ namespace MeetingAI
         internal static readonly string Root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".."));
         internal static string Library = Path.Combine(Root, "录音记录");
         internal static readonly string Preferences = Path.Combine(Root, "devices.txt");
+        internal static readonly string Backend = Path.Combine(Root, "bin", "meetingai-backend.exe");
         internal static readonly string ModelDownloader = Path.Combine(Root, "模型下载管理器.exe");
         internal static bool HasAsr {
             get { return File.Exists(Path.Combine(Root,"models","model.int8.onnx")) &&
                          File.Exists(Path.Combine(Root,"models","tokens.txt")) &&
-                         File.Exists(Path.Combine(Root,"models","silero_vad.onnx")); }
+                         File.Exists(Path.Combine(Root,"models","silero_vad.onnx")) &&
+                         File.Exists(Path.Combine(Root,"engine","onnxruntime.dll")) &&
+                         File.Exists(Path.Combine(Root,"engine","sherpa-onnx-c-api.dll")); }
         }
         internal static bool HasLocalModel {
             get { return File.Exists(Path.Combine(Root,"llama","llama-completion.exe")) &&
@@ -73,7 +76,7 @@ namespace MeetingAI
             catch(FileNotFoundException){return folder;}
             catch(DirectoryNotFoundException){return folder;}
             // Once this name exists, don't silently treat a broken layout
-            // as a flat session. Python workers use the same marker check.
+            // as a flat session. The backend uses the same marker check.
             string marker=Path.Combine(data,Marker);
             if((File.GetAttributes(marker)&(FileAttributes.Directory|FileAttributes.ReparsePoint))!=0)
                 throw new IOException("会议数据的目录标记无效。");
@@ -98,7 +101,7 @@ namespace MeetingAI
                 When = Directory.GetCreationTime(folder);
         }
         // Only these exports are public. All work files, locks, backups and
-        // original audio share one folder, also passed to the Python workers.
+        // original audio share one folder, also passed to the backend.
         internal string FileAt(string file)
         {
             if(WorkFolder!=Folder){
@@ -380,8 +383,8 @@ namespace MeetingAI
         internal ProcessStartInfo RelistenCommand(bool restore,bool combined=false)
         {
             return new ProcessStartInfo {
-                FileName=Path.Combine(Root,"runtime","python.exe"),
-                Arguments="-I -X utf8 \"src\\relisten.py\" \""+WorkFolder+"\" "+(restore?"--restore":combined?"--send-combined":"--send-audio"),
+                FileName=Backend,
+                Arguments="relisten \""+WorkFolder+"\" "+(restore?"--restore":combined?"--send-combined":"--send-audio"),
                 WorkingDirectory=Root, UseShellExecute=false, CreateNoWindow=true
             };
         }
@@ -475,8 +478,8 @@ namespace MeetingAI
             if(follow && (AutoAudio || AutoAgent))flags+=" --open-final";
 #endif
             var start = new ProcessStartInfo {
-                FileName = Path.Combine(Root, "runtime", "python.exe"),
-                Arguments = "-I -X utf8 \"src\\pipeline.py\" \"" + WorkFolder + "\"" + flags,
+                FileName = Backend,
+                Arguments = "pipeline \"" + WorkFolder + "\"" + flags,
                 WorkingDirectory = Root,
                 UseShellExecute = false, CreateNoWindow = true
             };

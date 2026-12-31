@@ -225,9 +225,11 @@ namespace MeetingAI
                 reload();
                 var call=s.RelistenCommand(false);
                 var restore=s.RelistenCommand(true);
-                if(call.UseShellExecute || !call.CreateNoWindow || !call.Arguments.Contains("\""+s.WorkFolder+"\"") ||
-                   !call.Arguments.EndsWith(" --send-audio") || !restore.Arguments.EndsWith(" --restore") ||
-                   restore.Arguments.Contains("--send-audio") || restore.Arguments.Contains("pipeline.py"))
+                string backend=Path.Combine(Session.Root,"bin","meetingai-backend.exe");
+                string prefix="relisten \""+s.WorkFolder+"\" ";
+                if(call.UseShellExecute || !call.CreateNoWindow || call.FileName!=backend || restore.FileName!=backend ||
+                   call.Arguments!=prefix+"--send-audio" || restore.Arguments!=prefix+"--restore" ||
+                   s.RelistenCommand(false,true).Arguments!=prefix+"--send-combined")
                     throw new Exception("Incorrect worker operation");
                 s.Put("audio-mode.txt","zoom");
                 reload();
@@ -468,13 +470,56 @@ namespace MeetingAI
             stillRecording();
             Console.WriteLine("Live host: resize, docked and floating fullscreen, keyboard, zoom, real-time update, redock and close passed");
         }
-        // Keep this path separate from all tests that may start the real pipeline.
-        // tests/check_auto_ui.py supplies a disposable application root and a local stub.
+        // In an isolated test root copy UITest.exe to bin/meetingai-backend.exe.
+        // This exercises the real process boundary without starting a service,
+        // recording a device or ever allowing a genuine online worker to run.
+        static void StubPipeline(string[] args)
+        {
+            if(args.Length<3 || args.Length>4 || args[2]!="--follow" ||
+               (args.Length==4 && args[3]!="--live"))throw new Exception("Unexpected worker arguments");
+            var work=new DirectoryInfo(args[1]);
+            if(work.Name!="会议数据" || !work.Parent.Parent.Name.StartsWith("ui-录音记录-") ||
+               work.Parent.Parent.Parent.FullName!=Path.Combine(Session.Root,"tests"))
+                throw new Exception("Test worker escaped its scratch folder");
+            var s=new Session(work.Parent.FullName);
+            if(s.WorkFolder!=work.FullName)throw new Exception("Missing meeting layout marker");
+            using(var guard=new FileStream(s.FileAt("worker.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+                string mode=s.Read("summary-mode.txt");
+                bool voice=mode=="audio" || mode=="combined";
+                bool agent=mode=="workbuddy" || mode=="claude";
+                if((args.Length==4)!=voice || s.Has("AUTO_AUDIO") || s.Has("AUTO_AGENT") || s.Has("STOP"))
+                    throw new Exception("Premature handoff or unexpected input scope");
+                s.Put("state.txt","asr");
+                s.Put("stub.ready","");
+                var wait=Stopwatch.StartNew();
+                while(!s.Has("STOP")){
+                    if(wait.Elapsed.TotalSeconds>14)throw new TimeoutException();
+                    Thread.Sleep(10);
+                }
+                bool interrupted=Environment.GetEnvironmentVariable("MEETINGAI_TEST_FAULT")=="1";
+                if(s.Has("AUTO_AUDIO")!=(voice && !interrupted) || s.Has("AUTO_AGENT")!=(agent && !interrupted) ||
+                   (mode=="combined" && (s.Read("AUTO_AUDIO")!="combined" || s.Read("room-video.txt")!="desktop")) ||
+                   (s.Has("AUTO_AGENT") && s.Read("AUTO_AGENT")!=mode) ||
+                   !s.Has(@"audio\000000.ready") || s.Has(@"audio\000000.out.wav") || s.Has("screen.mkv")!=(mode=="combined"))
+                    throw new Exception("Incorrect recording or submission scope");
+                File.Delete(s.FileAt("AUTO_AUDIO"));
+                File.Delete(s.FileAt("AUTO_AGENT"));
+                if(!interrupted){
+                    s.Put(Session.Html,"<html>fixture</html>");
+                    s.Put(Session.Transcript,"room transcript");
+                    s.Put("summary-source.txt",voice?"audio":mode);
+                }
+                s.Put("state.txt",interrupted?(agent?"agent_waiting":"audio_failed"):"done");
+                s.Put("stub.done",mode);
+            }
+        }
+
         static void CheckAutoAudio(string requested)
         {
-            var worker=Path.Combine(Session.Root,"src","pipeline.py");
-            if(!File.Exists(worker) || File.ReadLines(worker).First()!="# MEETINGAI OFFLINE UI STUB")
-                throw new Exception("Use tests/check_auto_ui.py in its isolated root");
+            if(!File.Exists(Session.Backend) ||
+               !File.ReadAllBytes(Session.Backend).SequenceEqual(File.ReadAllBytes(Application.ExecutablePath)) ||
+               !File.Exists(Path.Combine(Session.Root,"tests","mock","000000.ready")))
+                throw new Exception("Use an isolated test root with a copy of UITest.exe as the backend");
             bool interrupted=requested.EndsWith("interrupted");
             bool desktop=requested=="desktop";
             string preference=desktop?"combined":requested=="interrupted"?"audio":requested.Replace("-interrupted","");
@@ -512,7 +557,7 @@ namespace MeetingAI
                         }
                         var command=Recorder.SetupCommand(roomMode);
                         if(command.UseShellExecute || command.CreateNoWindow || command.WorkingDirectory!=Session.Root ||
-                            command.Arguments!="-I -X utf8 \"src\\summary_agents.py\" --setup "+roomMode)
+                            command.FileName!=Session.Backend || command.Arguments!="setup "+roomMode)
                             throw new Exception("Incorrect setup command");
                         try{Recorder.SetupCommand("workbuddy --extra");throw new Exception("Invalid assistant allowed");}
                         catch(ArgumentException){}
@@ -703,6 +748,7 @@ namespace MeetingAI
         [STAThread]
         static void Main(string[] args)
         {
+            if(args.Length>0 && args[0]=="pipeline"){ StubPipeline(args); return; }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Session.Library=Path.Combine(Session.Root,"tests","ui-录音记录-"+DateTime.Now.ToString("HHmmss_fff"));

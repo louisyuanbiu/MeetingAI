@@ -2,6 +2,9 @@
 bin/
 /out/
 /dist/
+/backend/target/
+.meetingai-downloads/
+engine/
 packages/
 runtime/
 llama/

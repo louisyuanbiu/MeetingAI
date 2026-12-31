@@ -2,8 +2,8 @@
 
 ## Windows 免安装版
 
-1. 下载 [MeetingAI-Mini-Windows-x64.zip（约 56.5 MB）](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/MeetingAI-Mini-Windows-x64.zip)。在 Windows 11 x64 上选择 **全部解压**，将整个 `MeetingAI` 文件夹保存在可写的本地目录。
-2. 双击根目录的 `MeetingAI.exe`。主包内置 Python 和 FFmpeg，可以录音、录屏、保存和回放。主包不含模型和 llama.cpp，首次启动不会自动联网下载。
+1. 下载 [MeetingAI-Rust-Windows-x64.zip](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.1.0/MeetingAI-Rust-Windows-x64.zip)。在 Windows 11 x64 上选择 **全部解压**，将整个 `MeetingAI` 文件夹保存在可写的本地目录。
+2. 双击根目录的 `MeetingAI.exe`。主包内置 Rust 后端和 FFmpeg，无需安装 Python，可以录音、录屏、保存和回放。主包不含语音引擎、模型和 llama.cpp，首次启动不会自动联网下载。
 3. 需要逐字稿或本机摘要时，双击根目录的 `模型下载管理器.exe`，或从右上角的整理菜单打开 **模型下载管理器**。选中所需组件，点击 **下载并安装**。下载可以暂停后续传。点击 **校验已安装** 可检查已有文件。
 4. 安装语音转写后，打开 **全部记录**，选择之前录好的会议并点击 **重新整理**。请保留整场会议目录和隐藏的 `会议数据` 子目录。
 
@@ -11,108 +11,129 @@
 
 ### 离线安装组件
 
-在能联网的电脑上从 [v1.0.2 发布页](https://github.com/louisyuanbiu/MeetingAI/releases/tag/v1.0.2) 下载所需附件，按 `SHA256SUMS.txt` 核对 SHA-256。**主包要完整解压，组件 ZIP 保持原样**。将组件文件原名复制到 `MeetingAI.exe` 同一目录，再用管理器勾选组件并点击 **下载并安装**。管理器优先校验并安装本地文件。
+在能联网的电脑上从 [v1.1.0 发布页](https://github.com/louisyuanbiu/MeetingAI/releases/tag/v1.1.0) 下载所需附件，按 `SHA256SUMS.txt` 核对 SHA-256。**主包要完整解压，组件 ZIP 保持原样**。将组件文件原名复制到 `MeetingAI.exe` 同一目录，再用管理器勾选组件并点击 **下载并安装**。管理器优先校验并安装本地文件。
 
 | 组件 | 发布附件 | 大小 | 用途 |
 | --- | --- | --- | --- |
-| 语音转写 | [MeetingAI-ASR.zip](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/MeetingAI-ASR.zip) | 约 240 MB | 生成逐字稿和摘录 |
-| 发言人区分 | [MeetingAI-Speakers.zip](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/MeetingAI-Speakers.zip) | 约 45 MB | 在转写基础上标注发言人 |
-| 本地纪要引擎 | [MeetingAI-llama.zip](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/MeetingAI-llama.zip) | 约 15 MB | 运行本机纪要模型 |
-| 本地纪要模型 | [Qwen3-1.7B-Q4_K_M.gguf](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/Qwen3-1.7B-Q4_K_M.gguf) | 约 1.11 GB | 提炼结论和行动项 |
+| 语音引擎 | [MeetingAI-Engine.zip](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.1.0/MeetingAI-Engine.zip) | 约 7.3 MB | 运行语音转写与发言人区分模型 |
+| 语音转写 | [MeetingAI-ASR.zip](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.1.0/MeetingAI-ASR.zip) | 约 240 MB | 生成逐字稿和摘录 |
+| 发言人区分 | [MeetingAI-Speakers.zip](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.1.0/MeetingAI-Speakers.zip) | 约 45 MB | 在转写基础上标注发言人 |
+| 本地纪要引擎 | [MeetingAI-llama.zip](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.1.0/MeetingAI-llama.zip) | 约 15 MB | 运行本机纪要模型 |
+| 本地纪要模型 | [Qwen3-1.7B-Q4_K_M.gguf](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.1.0/Qwen3-1.7B-Q4_K_M.gguf) | 约 1.11 GB | 提炼结论和行动项 |
 
-语音转写是发言人区分和本机纪要的基础。勾选 **本地纪要模型** 时，管理器会自动勾选 **语音转写** 和 **本地纪要引擎**。完全离线时请备齐这三个文件。使用在线助手无需本机推理引擎和纪要模型，基于逐字稿的整理方式仍需语音转写。
+只做转写时准备前两个文件。区分发言人时再加 `MeetingAI-Speakers.zip`。生成本机纪要时，在转写的基础上加 `MeetingAI-llama.zip` 和 `Qwen3-1.7B-Q4_K_M.gguf`，共四个文件。同时需要发言人区分和本机纪要时，请备齐五个附件。
 
-## 从源码安装
+管理器会自动勾选所需组件并优先安装语音引擎。离线安装前确认每一项所需组件都显示 **本地安装包** 或 **已安装**。缺少本地附件时，点击 **下载并安装** 会尝试联网。
 
-下列步骤适用于 Windows 11 x64。将仓库克隆到当前用户可写的目录。录音、词库、模型和程序设置都保存在项目目录下，建议避开自动同步到公共网盘的文件夹。
-
-## 1. 构建桌面程序
-
-使用 PowerShell 7.4 或更高版本，在仓库根目录运行下列命令。
+如需手动核对，可在存放下载文件的目录中运行以下命令，将结果与同一 Release 的 `SHA256SUMS.txt` 比较。
 
 ~~~powershell
+Get-ChildItem -File -Filter 'MeetingAI-*.zip' | Get-FileHash -Algorithm SHA256
+Get-ChildItem -File -Filter 'Qwen3-1.7B-Q4_K_M.gguf' | Get-FileHash -Algorithm SHA256
+~~~
+
+## 从 v1.0.2 迁移
+
+先结束录制，等后台整理完成，再退出旧版和模型下载管理器。备份旧目录，将新版完整解压到一个新目录。以下文件和文件夹可从旧版根目录复制到新版根目录，缺少的项目直接跳过。
+
+| 要保留的内容 | 复制的项目 |
+| --- | --- |
+| 已装模型和本机推理引擎 | `models\`、`llama\` |
+| 历史录音、录像和纪要 | 整个 `录音记录\`，包括隐藏的 `会议数据` 和其中的目录标记 |
+| 术语与学习结果 | `专业词库.tsv`、`词库数据\`，个人词库可替换新版自带的示例 |
+| 录制偏好和设备选择 | `options.txt`、`devices.txt`、`room-mic.txt` |
+
+保留新版的 `bin\` 和根目录程序。旧版的 Python 环境、脚本及其 DLL 无需迁移。已装过转写组件的用户可单独下载 `MeetingAI-Engine.zip`，把它放在新版 `MeetingAI.exe` 旁边，打开管理器勾选 **语音引擎** 并安装。再点 **校验已安装**。校验通过的旧模型可以继续使用。若提示已有文件校验不符，请先备份并移出提示的文件，再安装同一版本的组件。
+
+迁移后检查 **全部记录** 和麦克风选择。旧设置可能保留上次的在线整理方式。需要离线使用时，开始记录前请核对右上角显示 **仅本机整理**。
+
+## 从源码构建
+
+在 Windows 11 x64 上使用 PowerShell 7。安装 Rust stable 与适配所选目标的编译工具。使用默认 MSVC 目标时，安装 Visual Studio Build Tools 的 C++ 桌面开发工具和 Windows SDK。使用 GNU 目标时，准备 x64 MinGW-w64 工具链，并确认 `cargo`、`rustc` 和 `gcc` 可在当前终端调用。
+
+~~~powershell
+git clone https://github.com/louisyuanbiu/MeetingAI.git
+Set-Location MeetingAI
 .\build.ps1
 ~~~
 
-构建使用 Windows 的 64 位 .NET Framework C# 编译器和 WinRT 元数据。脚本从 NuGet 获取 NAudio 2.2.1 和 WebView2 SDK 1.0.3405.78，核对包的 SHA-256，生成 `bin\MeetingAI.exe`、`bin\FrameWords.exe` 和 `bin\LexiconManager.exe`。内置阅读页还需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
+脚本调用 Cargo 编译 `bin\meetingai-backend.exe`，并使用 Windows 的 64 位 .NET Framework C# 编译器和 WinRT 元数据构建桌面程序。首次构建会获取 Rust 依赖、NAudio 2.2.1 和 WebView2 SDK 1.0.3405.78。请将仓库放在可写的本地目录，避免把录音或个人设置自动同步到公共网盘。
 
-首次构建会从 [通用词库](专业词库.example.tsv) 创建 `专业词库.tsv`。请把个人术语加到后者。后续构建会保留已有文件。
+脚本也会编译根目录的 `模型下载管理器.exe`。从同一版本的免安装主包中取出 `bin\ffmpeg.exe`，按原相对路径放到仓库中。此时项目的主要文件应如下所示。
 
-## 2. 安装转写环境
-
-安装带 pip 和 `py` 启动器的 [Python 3.12 x64](https://www.python.org/downloads/release/python-31210/)，再运行以下命令。
-
-~~~powershell
-.\setup-runtime.ps1 -WithASR
+~~~text
+MeetingAI\
+  bin\
+    MeetingAI.exe
+    meetingai-backend.exe
+    FrameWords.exe
+    LexiconManager.exe
+    ffmpeg.exe
+  模型下载管理器.exe
+  专业词库.tsv
 ~~~
 
-如果没有 `py` 启动器，改用 `.\setup-runtime.ps1 -Python 'C:\Python312\python.exe' -WithASR`，将路径替换为本机 Python 3.12 x64 的实际位置。
+首次构建会从[通用词库](专业词库.example.tsv)创建 `专业词库.tsv`，请将个人术语加入后者。运行 `.\bin\MeetingAI.exe` 启动桌面程序，运行 `.\模型下载管理器.exe` 安装可选组件。源码目录中也可按[离线安装组件](#离线安装组件)的步骤操作，把附件放在管理器旁边。首次测试可选择 **现场讨论 → 不录屏，仅录音 → 仅本机整理**。
 
-- 脚本将 Python 3.12.10 嵌入式发行包解压到暂存目录，按 [requirements.txt](requirements.txt) 校验并安装 Windows x64 的依赖。导入检查通过后，环境移入 `runtime\`，FFmpeg 7.1 复制到 `bin\ffmpeg.exe`。这些软件包不会安装到系统 Python。
-- `-WithASR` 下载 SenseVoice 和 Silero VAD，用于语音识别和人声检测。若只想看示例，可省略这个选项。再次加上它运行即可补齐模型。安装脚本会复用已有的 `runtime\`，不会自动升级旧环境。
-- 在仓库根目录运行 `.\bin\MeetingAI.exe`。首次使用时可选择 **现场讨论 → 不录屏，仅录音 → 仅本机整理**。若没有安装下方的摘要模型，本机会保留逐字稿和摘录。
+## 可选功能
 
-### 无需录音的预览
-
-~~~powershell
-.\runtime\python.exe -I -X utf8 tests\sample_report.py
-~~~
-
-打开命令输出的 HTML 路径，即可查看一场虚构讨论的结论、行动项和时间引用。此示例没有实际音频，也不会调用在线服务。
-
-## 3. 按需添加功能
-
-从源码构建并需要本机摘要时，请先解压 [llama.cpp b13710 Windows x64 CPU 版](https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-win-cpu-x64.zip)，让 `llama\llama-completion.exe` 与配套 DLL 位于同一目录，再选择下表中的摘要模型。若同时放入两个模型，程序会优先使用 4B。
+本机摘要默认使用 [Qwen3-1.7B Q4_K_M](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/tree/d7f544eead698dbd1f15126ef60b45a1e1933222) 和 llama.cpp。若同时装有下表的 4B 模型，程序会优先使用 4B。只使用在线助手时可跳过本机纪要引擎和纪要模型，基于逐字稿的整理仍需语音引擎和转写模型。
 
 | 功能 | 下载和放置方式 |
 | --- | --- |
-| 本机摘要与行动项（1.7B） | 将 [Qwen3-1.7B Q4_K_M](https://github.com/louisyuanbiu/MeetingAI/releases/download/v1.0.2/Qwen3-1.7B-Q4_K_M.gguf) 保存为 `models\Qwen3-1.7B-Q4_K_M.gguf`。此模型来自 [Unsloth](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/tree/d7f544eead698dbd1f15126ef60b45a1e1933222)。行动项直接引用发言，点击时间可核对原音。 |
 | 本机摘要与行动项（4B） | 将 [Qwen3-4B-Instruct-2507 Q4_K_M](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/blob/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf) 保存为 `models\Qwen3-4B-Instruct-2507-Q4_K_M.gguf`。 |
 | 第二次听写和术语复核 | 从 [Whisper Turbo](https://huggingface.co/csukuangfj/sherpa-onnx-whisper-turbo/tree/main) 下载 `turbo-encoder.int8.onnx`、`turbo-decoder.int8.onnx` 和 `turbo-tokens.txt`，放入 `models\sherpa-onnx-whisper-turbo\`。 |
-| 区分发言人 | 从 [sherpa-onnx 说话人示例](https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/models.html) 获取分割和声纹模型。检查 `models\sherpa-onnx-pyannote-segmentation-3-0\model.onnx` 和 `models\3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx` 是否存在。 |
 | 在线整理 | 按需安装并登录 Codex Windows 桌面应用、WorkBuddy / CodeBuddy Code 或 Claude Code。先阅读[发送内容与范围](README.md#数据范围)，再选择相应模式。 |
 
-## 网络受限时
+## 后端命令
 
-可以在能联网的 Windows x64 电脑上完成前两步，再按原有相对路径复制 `bin\`、`runtime\`、`src\`、`models\` 以及所需的 `llama\`。词库使用示例模板，避免复制个人会议和设置。移动第三方组件时请保留各自的许可文件并遵循其使用条款。
+在程序根目录的 PowerShell 中运行。一般使用可以直接在桌面程序中操作。
 
-若只是下载某个文件失败，可以从下表手动下载，放到对应位置后重跑脚本。脚本将核对校验值。遇到版本不一致时，请先确认文件来源和版本。
+~~~powershell
+.\bin\meetingai-backend.exe --version
+.\bin\meetingai-backend.exe learning list
+.\bin\meetingai-backend.exe index
+~~~
 
-| 文件 | 目标路径 |
+- `learning list` 输出本机词库及状态，可能含项目名。其他操作有 `learning enable`、`learning disable` 以及带词条 ID 的 `learning approve`、`learning block`、`learning restore`。也可通过 `bin\LexiconManager.exe` 管理。
+- `index` 从当前录音库重建总览，适合在手动复制历史数据后运行。
+- `organize` 预览旧布局的整理计划。确认备份后，执行 `.\bin\meetingai-backend.exe organize --apply` 才会实际整理文件。
+
+处理单场会议时，工作目录为该场次的 `会议数据` 文件夹。旧版没有此子目录时，使用按日期和时间命名的场次目录。下面是两条独立命令，请按需选择，替换为本机实际路径。
+
+| 操作 | 命令 |
 | --- | --- |
-| [Python 3.12.10 嵌入式包](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip) | `packages\python-3.12.10-embed-amd64.zip` |
-| [SenseVoice INT8](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/model.int8.onnx) | `models\model.int8.onnx` |
-| [SenseVoice 词表](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/tokens.txt) | `models\tokens.txt` |
-| [Silero VAD](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx) | `models\silero_vad.onnx` |
+| 按这场会议保存的模式重新处理 | `.\bin\meetingai-backend.exe pipeline "D:\MeetingAI\录音记录\2026-12-01_09-00-00\会议数据"` |
+| 有上一版备份时恢复纪要 | `.\bin\meetingai-backend.exe relisten "D:\MeetingAI\录音记录\2026-12-01_09-00-00\会议数据" --restore` |
+
+`pipeline` 会重新生成文件。运行前请备份该场会议，确认没有正在进行的录制或整理任务，并检查该场次的 `summary-mode.txt`。在线模式可能向所选服务发送会议内容，具体见[数据范围](README.md#数据范围)。
 
 ## 离线测试
 
-完成构建和运行环境安装后，以下测试使用合成数据，不需要加入会议或登录在线服务。
+准备好构建依赖和 FFmpeg 后，可用以下命令运行 Rust 测试和桌面端的合成数据测试，无需登录在线助手。
 
 ~~~powershell
+cargo test --manifest-path backend\Cargo.toml
 .\build.ps1 -Test
 .\tests\ZoomMuteLabelTest.exe
 .\tests\PlatformMuteTest.exe
 .\bin\FeishuMicTest.exe
 .\bin\PlatformTest.exe
 .\tests\ZoomWindowTest.exe
-.\runtime\python.exe -I -X utf8 tests\test_terminology.py
-.\runtime\python.exe -I -X utf8 tests\test_report.py
-.\runtime\python.exe -I -X utf8 tests\test_agent_pipeline.py
 ~~~
 
-`tests\` 还包含需要额外模型、合成音视频、特定设备或本地测试目录的集成测试。仓库不附带录音、截图、测试结果或 `combined-fixture` 等本机数据。运行桌面、麦克风或真实会议环境测试前，请先检查脚本说明和采集范围。
+Cargo 依赖已缓存时可加 `--offline`。测试覆盖本机处理及部分助手接口的模拟输入。真实在线整理还取决于本机登录、网络、模型能力与账号权限。运行涉及桌面、麦克风或真实会议环境的其他测试前，请检查测试说明和采集范围。
+
+在装有中文语音 Huihui 的 Windows 上，执行 `.\tests\TestPortable.ps1 -Zip .\dist\MeetingAI-Rust-Windows-x64.zip` 可在独立临时目录测试合成音视频、无模型处理和回放文件。传入的 ZIP 应来自自己的可信构建。测试不会读取现有会议或调用在线助手。旧版 Python 后端及配套测试可在 [v1.0.2 源码](https://github.com/louisyuanbiu/MeetingAI/tree/v1.0.2) 中查阅。
 
 ## 维护者打包
 
-在干净的 Git 工作区完成上述构建，准备发言人模型和原始 llama.cpp ZIP。使用 [FFmpeg 构建流程](.github/workflows/build-ffmpeg.yml) 或在 Ubuntu 24.04 运行 `bash tools/build-ffmpeg.sh`，得到 `ffmpeg.exe`、`FFmpeg-GPL.txt` 与 `FFmpeg-source.tar.xz`，放到 `out`。然后在 Windows 运行以下命令。
+1. 在干净的 Windows x64 工作区完成 `.\build.ps1`。将[离线安装组件](#离线安装组件)表中的五个原始附件放入 `components\`，文件名、大小和 SHA-256 应与 [组件清单](tools/portable-components.txt) 一致。
+2. 使用 [FFmpeg 构建流程](.github/workflows/build-ffmpeg.yml)，或在 Ubuntu 24.04 运行 `bash tools/build-ffmpeg.sh`。将配套的 `ffmpeg.exe`、`FFmpeg-GPL.txt` 与 `FFmpeg-source.tar.xz` 放入 `out\`。
+3. 在 PowerShell 7.4 或更新版本中执行打包命令，选择新的输出目录。
 
 ~~~powershell
-.\tools\package-portable.ps1 -Output .\dist -MediaDir .\out -LlamaZip .\packages\llama.zip
+.\tools\package-portable.ps1 -Output .\dist -MediaDir .\out -ComponentDir .\components
 ~~~
 
-脚本默认生成主包 `MeetingAI-Mini-Windows-x64.zip`、三个组件包 `MeetingAI-ASR.zip`、`MeetingAI-Speakers.zip`、`MeetingAI-llama.zip`，以及 `FFmpeg-source.tar.xz` 和 `SHA256SUMS.txt`。校验清单还包含单独发布的 `Qwen3-1.7B-Q4_K_M.gguf`。发布时将这七个附件放在同一个 Release 中。
-
-需要在 GitHub Actions 组装模型组件时，可给打包命令追加 `-StageDir .\stage`，保留 `MeetingAI-ASR-base.zip` 和 `MeetingAI-Speakers-base.zip`。将两个小包上传到草稿 Release，运行[组件打包工作流](.github/workflows/assemble-portable.yml)，传入草稿 ID，以及本机完整 ASR 和 Speakers ZIP 的 SHA-256。工作流校验并上传完整组件和独立 GGUF。发布前移除两个中间包，核对所有附件与清单。
-
-在独立目录完整解压主包，确认不含模型和 llama.cpp。先验证录制与回放，再通过管理器安装组件，验证逐字稿、发言人区分和本机纪要。分享时使用原始 ZIP，避免将测试录音或个人设置打包。
+发布时将 `MeetingAI-Rust-Windows-x64.zip`、五个独立组件附件、`FFmpeg-source.tar.xz` 和 `SHA256SUMS.txt` 放在同一个 Release 中。核对清单和 `licenses\` 中的第三方声明。将主包解压到独立目录，先验证基本录制和回放，再通过管理器安装组件，检查语音转写、发言人区分和本机纪要。分享时使用原始 ZIP，避免打包测试录音或个人设置。

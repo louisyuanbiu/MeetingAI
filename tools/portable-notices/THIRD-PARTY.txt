@@ -1,13 +1,14 @@
-MeetingAI Windows x64 极简免安装版 v1.0.2
+MeetingAI Windows x64 免安装版 v1.1.0
 第三方组件、模型与许可证
 
 下列组件和模型各自遵循上游许可。文件名指本说明所在目录中的许可文件。
-以 bin/、llama/、models/ 或 runtime/ 开头的路径从便携版根目录算起。
-主包 MeetingAI-Mini-Windows-x64.zip 提供桌面程序、音视频工具和 Python 运行环境。
-模型和 llama.cpp 均为独立下载的可选组件。其文件路径指安装后的位置。
+以 bin/、engine/、llama/ 或 models/ 开头的路径从便携版根目录算起。
+主包 MeetingAI-Rust-Windows-x64.zip 提供桌面程序、Rust 后端和音视频工具。
+语音引擎、模型和 llama.cpp 均为独立下载的可选组件。其文件路径指安装后的位置。
 
 一、转写与发言人区分
 
+MeetingAI-Engine.zip 包含 engine/onnxruntime.dll 和 engine/sherpa-onnx-c-api.dll。
 MeetingAI-ASR.zip 包含 SenseVoiceSmall、配套词表及 Silero VAD。
 MeetingAI-Speakers.zip 包含 pyannote/segmentation-3.0 和 3D-Speaker ERes2Net。
 
@@ -40,9 +41,14 @@ https://modelscope.cn/models/iic/speech_eres2net_base_sv_zh-cn_3dspeaker_16k
 https://github.com/modelscope/3D-Speaker
 https://huggingface.co/csukuangfj/speaker-embedding-models/tree/7829dca2f727a909e19d85983779c16db91a8f98
 
-sherpa-onnx 和 sherpa-onnx-core 1.12.31
+sherpa-onnx 1.12.31
 The sherpa-onnx development team。Apache License 2.0 见 Apache-2.0.txt。
 https://github.com/k2-fsa/sherpa-onnx/tree/v1.12.31
+
+ONNX Runtime
+Microsoft Corporation。许可见 ONNXRuntime-LICENSE.txt，
+第三方声明见 ONNXRuntime-ThirdPartyNotices.txt。
+https://github.com/microsoft/onnxruntime
 
 二、本机摘要
 
@@ -83,24 +89,12 @@ MeetingAI 调用独立程序 bin/ffmpeg.exe 处理音视频。此构建启用了
 GNU General Public License v3 见 FFmpeg-GPL.txt。zlib 许可见 zlib-LICENSE.txt。
 对应的 FFmpeg、x264、zlib 源码和构建说明随同一版本的 GitHub Release 提供。
 在下载便携版的发布页中选择 FFmpeg-source.tar.xz。
-https://github.com/louisyuanbiu/MeetingAI/releases/tag/v1.0.2
+https://github.com/louisyuanbiu/MeetingAI/releases/tag/v1.1.0
 https://ffmpeg.org/
 https://www.videolan.org/developers/x264.html
 
-四、Python 运行环境
+四、Rust 后端
 
-CPython 3.12
-Python Software Foundation。许可及随附组件声明见 runtime/LICENSE.txt。
-https://www.python.org/
-
-NumPy、packaging 及其他 Python 包
-各包的许可文件位于 runtime/Lib/site-packages/ 中的包目录或对应的
-*.dist-info/ 目录。NumPy 的许可证还列出了随其分发的本机库。
-https://numpy.org/
-https://github.com/pypa/packaging
-
-ONNX Runtime
-Microsoft Corporation。许可及第三方声明见
-runtime/Lib/site-packages/onnxruntime/LICENSE 和
-runtime/Lib/site-packages/onnxruntime/ThirdPartyNotices.txt。
-https://github.com/microsoft/onnxruntime
+bin/meetingai-backend.exe 使用的 Rust 依赖及其许可和归属说明见
+Rust-dependencies.txt。此版本的依赖清单和锁定版本随源码提供。
+https://github.com/louisyuanbiu/MeetingAI/tree/v1.1.0/backend

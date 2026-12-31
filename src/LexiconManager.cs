@@ -87,13 +87,13 @@ namespace MeetingAI
         {
             string command=Command(action,id);
             string root=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".."));
-            string python=Path.Combine(root,"runtime","python.exe");
-            if(!File.Exists(python) || !File.Exists(Path.Combine(root,"src","learning.py")))
+            string backend=Path.Combine(root,"bin","meetingai-backend.exe");
+            if(!File.Exists(backend))
                 throw new FileNotFoundException();
-            // The executable and script are fixed. No display text or user
+            // The executable and operation are fixed. No display text or user
             // input reaches the command line, and no command shell is used.
             var info=new ProcessStartInfo {
-                FileName=python,WorkingDirectory=root,Arguments="-I -X utf8 src/learning.py "+command,
+                FileName=backend,WorkingDirectory=root,Arguments="learning "+command,
                 UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,
                 StandardOutputEncoding=new UTF8Encoding(false,true),RedirectStandardError=true
             };
@@ -112,7 +112,7 @@ namespace MeetingAI
             }
         }
 
-        // This check creates no windows, never calls the Python service and
+        // This check creates no windows, never calls the backend and
         // uses fabricated entries only.
         internal static void Check()
         {
